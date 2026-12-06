@@ -1,0 +1,3151 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Caderno Chave Lab :: Fase 1 (Esteira Local-First)</title>
+
+  <!-- Fonte Fira Code (Google Fonts) com fallback Consolas / Courier New -->
+
+  <!-- Tailwind CSS -->
+  <script type="module" src="/src/main.js"></script>
+  <!--CATALOG-->
+
+  <style>
+    :root {
+      --bg-paper: #f8f9fa;
+      --grid-line: #e2e8f0;
+      --ink-main: #0f172a;
+      --ink-muted: #475569;
+      --surface: #ffffff;
+      --border-tech: #cbd5e1;
+      --accent: #0f4c81;
+    }
+
+    html.dark {
+      --bg-paper: #0d1117;
+      --grid-line: #1e293b;
+      --ink-main: #e6edf3;
+      --ink-muted: #8b949e;
+      --surface: #161b22;
+      --border-tech: #30363d;
+      --accent: #58a6ff;
+    }
+
+    body {
+      font-family: 'Fira Code', Consolas, 'Courier New', monospace;
+      background-color: var(--bg-paper);
+      color: var(--ink-main);
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 24px 24px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Superficie quadriculada para visualizador vetorial */
+    .vector-grid-bg {
+      background-color: var(--surface);
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    /* Diagrama oficial da Chave Brasileira */
+    .chave-diagram {
+      display: inline-flex;
+      align-items: flex-start;
+      font-family: 'Fira Code', Consolas, monospace;
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+    .chave-left {
+      margin: 0;
+      padding-right: 0.75rem;
+      white-space: pre;
+    }
+    .chave-right {
+      display: flex;
+      flex-direction: column;
+      min-width: 5.5rem;
+    }
+    .chave-divisor {
+      border-left: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      padding: 0 0.75rem 0.2rem 0.65rem;
+      font-weight: 700;
+    }
+    .chave-quociente {
+      padding: 0.25rem 0.75rem 0 0.65rem;
+      font-weight: 700;
+    }
+
+    /* Animacoes SVG da Etapa 03 */
+    @keyframes drawLStroke {
+      0% { stroke-dashoffset: 320; }
+      65% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: 0; }
+    }
+    .anim-draw-l {
+      stroke-dasharray: 320;
+      stroke-dashoffset: 320;
+      animation: drawLStroke 2.2s ease-in-out infinite;
+    }
+
+    @keyframes pulseNode {
+      0%, 100% { opacity: 0.25; }
+      50% { opacity: 1; }
+    }
+    .anim-pulse-node {
+      animation: pulseNode 1.2s ease-in-out infinite;
+    }
+
+    @keyframes scanLine {
+      0% { transform: translateY(0px); }
+      50% { transform: translateY(112px); }
+      100% { transform: translateY(0px); }
+    }
+    .anim-scan {
+      animation: scanLine 2.4s linear infinite;
+    }
+
+    @keyframes perspectiveAlign {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 1; }
+    }
+    .anim-persp {
+      animation: perspectiveAlign 1.6s ease-in-out infinite;
+    }
+
+    /* Folha limpa A4 para impressao do molde de 4 quadrantes */
+    #print-molde-a4 {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 10mm;
+      }
+      body {
+        background: #ffffff !important;
+        background-image: none !important;
+        color: #000000 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-molde-a4 {
+        display: block !important;
+        width: 100%;
+        height: 274mm;
+        box-sizing: border-box;
+        font-family: 'Fira Code', Consolas, monospace;
+        color: #000000;
+      }
+      .a4-quad-cell {
+        border: 1.5px dashed #334155;
+        position: relative;
+        background-image: repeating-linear-gradient(
+          to bottom,
+          transparent 0px,
+          transparent 26px,
+          #e2e8f0 26px,
+          #e2e8f0 27px
+        );
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-900 dark:text-slate-100 transition-colors duration-150">
+
+  <!-- ==================== BARRA SUPERIOR FIXA ==================== -->
+  <header class="no-print sticky top-0 z-40 border-b border-slate-300 dark:border-slate-700 bg-[#f8f9fa]/95 dark:bg-[#0d1117]/95 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Identidade e Token -->
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div class="flex items-center gap-2">
+            <svg class="w-5 h-5 text-sky-800 dark:text-sky-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="square" stroke-linejoin="miter" d="M4 5h8v14M12 12h8" />
+            </svg>
+            <h1 class="text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Caderno Chave Lab :: Fase 1 <span class="font-normal text-slate-500 dark:text-slate-400">(Esteira Local-First)</span>
+            </h1>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded px-2 py-0.5">
+            <span class="text-slate-500 dark:text-slate-400">SESSION_TOKEN:</span>
+            <span id="hdr-session-token" class="font-semibold text-sky-800 dark:text-sky-400 select-all">---</span>
+          </div>
+        </div>
+
+        <!-- Controles Globais -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] text-slate-700 dark:text-slate-300">
+            TENTATIVAS: <span id="hdr-attempt-count" class="font-bold text-slate-900 dark:text-white">0</span>
+          </div>
+
+          <button
+            id="btn-print-molde"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium transition"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v7H6v-7z" />
+            </svg>
+            <span>Imprimir Molde A4 (4 Quadrantes)</span>
+          </button>
+
+          <button
+            id="btn-theme-toggle"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium transition"
+            title="Alternar tema claro/escuro"
+          >
+            <svg id="theme-icon-dark" class="w-3.5 h-3.5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+            <svg id="theme-icon-light" class="w-3.5 h-3.5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+            </svg>
+            <span id="theme-label">CONSOLA_DARK</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- STEPPER DA ESTEIRA (5 ESTAGIOS) -->
+      <nav aria-label="Etapas da esteira" class="mt-3 pt-2.5 border-t border-slate-200 dark:border-slate-800 overflow-x-auto">
+        <ol id="pipeline-stepper" class="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs whitespace-nowrap">
+          <!-- Renderizado via JS -->
+        </ol>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ==================== AREA PRINCIPAL ==================== -->
+  <main class="no-print max-w-7xl mx-auto px-4 py-6">
+
+    <!-- Banner de Notificacao Global (substitui alert) -->
+    <div id="global-toast" class="hidden mb-4 p-3 rounded border text-xs flex items-center justify-between gap-3">
+      <div id="global-toast-msg" class="leading-relaxed"></div>
+      <button id="global-toast-close" type="button" class="px-2 py-0.5 border rounded text-[11px] opacity-80 hover:opacity-100">FECHAR</button>
+    </div>
+
+    <!-- ==================== ETAPA 01: CATALOGO DE EXERCICIOS ==================== -->
+    <section id="stage-1" class="space-y-5">
+      <div class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 sm:p-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-600 font-semibold">[SQLITE3::SEED_MIRROR]</span>
+              <span>28 QUESTOES // 7 NIVEIS // GABARITO OCULTO ATE SUBMISSAO</span>
+            </div>
+            <h2 class="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
+              [01] Catalogo de Exercicios - Metodo da Chave
+            </h2>
+            <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
+              Selecione um exercicio abaixo, arme e resolva no caderno fisico e clique em "Iniciar Esteira" para submeter o quadrante da folha.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button id="btn-export-session-top" type="button" class="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+              Exportar Sessao JSON
+            </button>
+            <button id="btn-clear-session-open" type="button" class="px-3 py-1.5 rounded border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-400 bg-white dark:bg-[#161b22] hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+              Limpar Sessao
+            </button>
+          </div>
+        </div>
+
+        <!-- Filtros por Nivel e Status -->
+        <div class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div id="filter-levels" class="flex flex-wrap gap-1.5 text-xs">
+            <!-- Botoes de nivel -->
+          </div>
+          <div id="filter-status" class="flex flex-wrap gap-1.5 text-xs">
+            <!-- Botoes de status -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Grade de Cards de Exercicios -->
+      <div id="catalog-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <!-- Cards renderizados via JS -->
+      </div>
+      <div id="catalog-empty" class="hidden p-8 text-center bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg text-xs text-slate-500">
+        [INFO] Nenhum exercicio corresponde aos filtros selecionados.
+      </div>
+    </section>
+
+    <!-- ==================== ETAPA 02: CAPTURA E SELECAO DE QUADRANTE (ROI) ==================== -->
+    <section id="stage-2" class="hidden space-y-5">
+      <div class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 text-xs">
+              <span id="s2-qcode" class="px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-950 text-sky-900 dark:text-sky-300 border border-sky-300 dark:border-sky-800 font-bold">N1-Q01</span>
+              <span id="s2-qfocus" class="text-slate-500 dark:text-slate-400">Foco pedagogico</span>
+            </div>
+            <h2 class="mt-1.5 text-xl font-bold text-slate-900 dark:text-white">
+              Operacao Alvo: <span id="s2-qexpr" class="text-sky-800 dark:text-sky-400">4120 : 4</span>
+            </h2>
+          </div>
+          <button type="button" data-goto-stage="1" class="self-start sm:self-center px-3 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            &lt;- Voltar ao Catalogo
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Coluna Esquerda: Upload + Controles de Quadrante -->
+        <div class="lg:col-span-4 space-y-4">
+          <!-- Dropzone com validacao de Magic Bytes -->
+          <div class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 space-y-3">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span>[INPUT] CAPTURA DA FOLHA</span>
+              <span class="text-[10px] font-normal text-slate-500">PNG / JPEG ONLY</span>
+            </div>
+
+            <div
+              id="dropzone"
+              class="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-lg p-5 text-center cursor-pointer hover:border-sky-600 dark:hover:border-sky-400 transition bg-slate-50/70 dark:bg-[#0d1117]/60"
+            >
+              <svg class="w-7 h-7 mx-auto text-slate-400 mb-2" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12l-4 4m4-4l4 4" />
+              </svg>
+              <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Arraste a foto do caderno ou clique para selecionar
+              </p>
+              <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Validacao de Magic Bytes ativa (rejeita SVG e scripts)
+              </p>
+              <input id="file-input" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" class="hidden" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-open-camera" type="button" class="px-3 py-2 rounded border border-sky-700 dark:border-sky-500 text-sky-900 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-950/70 text-xs font-semibold transition">
+                Usar câmera
+              </button>
+              <button id="btn-pick-file" type="button" class="px-3 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition">
+                Escolher arquivo
+              </button>
+            </div>
+
+            <div id="camera-panel" class="hidden space-y-2">
+              <video id="camera-video" autoplay playsinline muted class="w-full rounded border border-slate-300 dark:border-slate-700 bg-black aspect-[4/3] object-cover"></video>
+              <canvas id="camera-capture-canvas" class="hidden"></canvas>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btn-capture-photo" type="button" class="px-3 py-2 rounded bg-sky-800 hover:bg-sky-700 text-white text-xs font-semibold transition">Capturar foto</button>
+                <button id="btn-close-camera" type="button" class="px-3 py-2 rounded border border-slate-300 dark:border-slate-700 text-xs font-semibold transition">Fechar câmera</button>
+              </div>
+              <p id="camera-hint" class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">Usa a câmera do celular, tablet ou desktop (requer HTTPS, como no GitHub Pages). A imagem é processada localmente.</p>
+            </div>
+
+            <!-- Alerta de seguranca Magic Bytes -->
+            <div id="magic-bytes-status" class="hidden p-2.5 rounded border text-[11px] leading-relaxed"></div>
+
+            <div class="pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                id="btn-simulate-sheet"
+                type="button"
+                class="w-full px-3 py-2 rounded border border-sky-700 dark:border-sky-500 text-sky-900 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-950/70 text-xs font-semibold transition"
+              >
+                Gerar Folha Simulada (2 Calculos na Pagina)
+              </button>
+              <p class="mt-1.5 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Desenha dinamicamente uma pagina pautada com 2 calculos manuscritos (Q1 = exercicio atual, Q2 = calculo extra) e exporta PNG real para testar toda a esteira.
+              </p>
+            </div>
+          </div>
+
+          <!-- Painel de Selecao Rapida de Quadrante / Blocos Detectados -->
+          <div class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 space-y-3">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span>[ROI] SELECAO DE QUADRANTE</span>
+              <span id="roi-selected-badge" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px]">NENHUM</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 text-xs">
+              <button type="button" data-quad="Q1" class="quad-btn px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">[Q1]</button>
+              <button type="button" data-quad="Q2" class="quad-btn px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">[Q2]</button>
+              <button type="button" data-quad="Q3" class="quad-btn px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">[Q3]</button>
+              <button type="button" data-quad="Q4" class="quad-btn px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">[Q4]</button>
+              <button type="button" data-quad="FULL" class="quad-btn col-span-2 px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Folha Inteira</button>
+            </div>
+
+            <!-- Blocos detectados automaticamente -->
+            <div class="pt-2 border-t border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-2">
+                Blocos de tinta detectados (Connected Components):
+              </p>
+              <div id="detected-blocks-list" class="flex flex-wrap gap-1.5 text-xs">
+                <span class="text-[11px] text-slate-400">Carregue uma folha para detectar blocos...</span>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+              ROI ativo: <span id="roi-coords-label" class="font-semibold text-slate-800 dark:text-slate-200">--</span>
+            </div>
+
+            <button
+              id="btn-run-worker"
+              type="button"
+              disabled
+              class="w-full px-4 py-2.5 rounded text-xs font-bold transition bg-slate-200 text-slate-400 dark:bg-slate-800 dark:text-slate-500 cursor-not-allowed"
+            >
+              Executar Pipeline Seguro (Web Worker) -&gt;
+            </button>
+          </div>
+        </div>
+
+        <!-- Coluna Direita: Canvas Interativo de Preview e Recorte Manual -->
+        <div class="lg:col-span-8 bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs">
+            <span class="font-bold">[PREVIEW] AREA DE RECORTE INTERATIVO (ARRASTE PARA ROI MANUAL)</span>
+            <span id="preview-meta" class="text-[11px] text-slate-500">Aguardando imagem...</span>
+          </div>
+
+          <div class="relative w-full overflow-hidden rounded border border-slate-300 dark:border-slate-700 vector-grid-bg min-h-[340px] flex items-center justify-center">
+            <p id="canvas-placeholder" class="text-xs text-slate-500 dark:text-slate-400 p-6 text-center">
+              Nenhuma folha carregada.<br />Envie uma imagem PNG/JPEG ou clique em "Gerar Folha Simulada (2 Calculos na Pagina)".
+            </p>
+            <canvas
+              id="roi-canvas"
+              class="hidden max-w-full h-auto cursor-crosshair touch-none select-none"
+            ></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ETAPA 03: PROCESSAMENTO EM WEB WORKER REAL ==================== -->
+    <section id="stage-3" class="hidden space-y-5">
+      <div class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-950 text-sky-900 dark:text-sky-300 border border-sky-300 dark:border-sky-800">
+              [WEB_WORKER::ISOLATED_THREAD]
+            </span>
+            <h2 class="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
+              [03] Pipeline de Sanitizacao CDR, Visao Computacional e Vetorizacao
+            </h2>
+          </div>
+          <div id="worker-pct" class="text-2xl font-bold text-sky-800 dark:text-sky-400">0%</div>
+        </div>
+
+        <!-- Barra de Progresso Real -->
+        <div class="w-full h-3.5 rounded bg-slate-200 dark:bg-slate-800 overflow-hidden border border-slate-300 dark:border-slate-700">
+          <div id="worker-progress-bar" class="h-full bg-sky-700 dark:bg-sky-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+
+        <!-- 6 Marcos da Esteira -->
+        <div id="worker-milestones" class="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[10px]">
+          <div data-ms="CDR" class="p-2 rounded border border-slate-200 dark:border-slate-700 text-slate-500">10% [CDR] Magic/Meta</div>
+          <div data-ms="CV" class="p-2 rounded border border-slate-200 dark:border-slate-700 text-slate-500">28% [CV] Otsu Bin</div>
+          <div data-ms="ROI" class="p-2 rounded border border-slate-200 dark:border-slate-700 text-slate-500">48% [ROI] Pautas/Ruido</div>
+          <div data-ms="VEC" class="p-2 rounded border border-slate-200 dark:border-slate-700 text-slate-500">68% [VEC] RDP + Wipe</div>
+          <div data-ms="OCR" class="p-2 rounded border border-slate-200 dark:border-slate-700 text-slate-500">86% [OCR] 4 Setores</div>
+          <div data-ms="EVAL" class="p-2 rounded border border-slate-200 dark:border-slate-700 text-slate-500">100% [EVAL] Pronto</div>
+        </div>
+
+        <!-- Painel Duplo: Animacao SVG Matematica + Console de Logs -->
+        <div class="mt-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Painel SVG Animado -->
+          <div class="lg:col-span-5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0d1117] p-4 flex flex-col justify-between">
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-2">
+              <span id="svg-stage-tag" class="font-bold text-sky-800 dark:text-sky-400">[ESTAGIO] AGUARDANDO</span>
+              <span>SVG_RENDER</span>
+            </div>
+            <div id="worker-svg-stage" class="w-full h-52 flex items-center justify-center">
+              <!-- SVG dinamico por estagio -->
+            </div>
+            <p id="svg-stage-caption" class="mt-2 text-[11px] text-center text-slate-600 dark:text-slate-400">
+              Inicializando thread dedicada...
+            </p>
+          </div>
+
+          <!-- Terminal de Logs em Tempo Real -->
+          <div class="lg:col-span-7 rounded-lg border border-slate-800 bg-[#0d1117] text-slate-200 p-4 flex flex-col">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 pb-2 mb-2 border-b border-slate-800">
+              <span>STDOUT :: WORKER_TELEMETRY_LOG</span>
+              <span id="worker-status-pill" class="text-sky-400">[RUNNING]</span>
+            </div>
+            <div id="worker-terminal" class="flex-1 h-52 overflow-y-auto text-[11px] leading-relaxed space-y-1 font-mono">
+              <!-- Logs emitidos em tempo real -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ETAPA 04: CALIBRAGEM VISUAL VETORIAL (ZERO-RETENTION) ==================== -->
+    <section id="stage-4" class="hidden space-y-5">
+      <!-- Banner Zero-Retention -->
+      <div class="p-3.5 rounded-lg border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 text-xs flex flex-wrap items-center justify-between gap-2">
+        <div class="font-semibold">
+          [ZERO-RETENTION] Imagem descartada da RAM - exibindo apenas polilinhas JSON
+        </div>
+        <div id="s4-wipe-stats" class="text-[11px] opacity-90">
+          Bytes zerados: 0 | Polilinhas: 0
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Coluna Esquerda: SVG Vetorial Seguro com Overlays de Setores -->
+        <div class="lg:col-span-6 bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold">[VETOR] RECONSTRUCAO SVG SEGURA (RDP)</span>
+            <label class="inline-flex items-center gap-1.5 text-[11px] cursor-pointer">
+              <input id="toggle-sector-overlays" type="checkbox" checked class="rounded" />
+              <span>Exibir Overlays dos 4 Setores</span>
+            </label>
+          </div>
+
+          <div id="vector-svg-container" class="w-full rounded border border-slate-300 dark:border-slate-700 vector-grid-bg overflow-hidden min-h-[300px] flex items-center justify-center">
+            <!-- <svg> criado programaticamente via DOM -->
+          </div>
+
+          <!-- Legenda dos 4 Quadrantes -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+            <div class="p-1.5 rounded border border-sky-400/60 bg-sky-500/10 text-sky-900 dark:text-sky-300">
+              [Q-TL] DIVIDENDO
+            </div>
+            <div class="p-1.5 rounded border border-violet-400/60 bg-violet-500/10 text-violet-900 dark:text-violet-300">
+              [Q-TR] DIVISOR
+            </div>
+            <div class="p-1.5 rounded border border-emerald-400/60 bg-emerald-500/10 text-emerald-900 dark:text-emerald-300">
+              [Q-BR] QUOCIENTE
+            </div>
+            <div class="p-1.5 rounded border border-amber-400/60 bg-amber-500/10 text-amber-900 dark:text-amber-300">
+              [Q-BL] CASCATA
+            </div>
+          </div>
+
+          <div id="s4-sector-telemetry" class="text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-2">
+            <!-- Contagem de tracos por setor -->
+          </div>
+        </div>
+
+        <!-- Coluna Direita: Painel de Calibragem Numerica com Contrato Estrito -->
+        <div class="lg:col-span-6 bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-bold text-slate-500">[CONTRATO_ESTRITO :: REGEX ^[0-9,]*$]</span>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+                Calibragem Numerica dos Quadrantes (<span id="s4-qexpr">---</span>)
+              </h3>
+            </div>
+            <button type="button" data-goto-stage="2" class="px-2.5 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+              Reenviar Folha
+            </button>
+          </div>
+
+          <!-- 4 Botoes Rapidos de Simulacao de Leitura -->
+          <div class="p-3 rounded bg-slate-50 dark:bg-[#0d1117] border border-slate-200 dark:border-slate-800 space-y-2">
+            <p class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              Simulacao rapida de leitura (testar os 4 diagnosticos do motor):
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+              <button type="button" data-sim="complete" class="px-2.5 py-1.5 rounded border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 hover:opacity-90 font-medium text-left">
+                [1] Simular Chave Completa
+              </button>
+              <button type="button" data-sim="approx" class="px-2.5 py-1.5 rounded border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 hover:opacity-90 font-medium text-left">
+                [2] Simular Aproximacao / Metodo Curto
+              </button>
+              <button type="button" data-sim="nochave" class="px-2.5 py-1.5 rounded border border-orange-400 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/40 text-orange-900 dark:text-orange-300 hover:opacity-90 font-medium text-left">
+                [3] Simular Resultado Sem Chave
+              </button>
+              <button type="button" data-sim="errstep2" class="px-2.5 py-1.5 rounded border border-rose-400 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-300 hover:opacity-90 font-medium text-left">
+                [4] Simular Erro no Passo 2
+              </button>
+            </div>
+          </div>
+
+          <!-- Log de Seguranca Anti-Prompt Injection -->
+          <div id="sec-contract-log" class="hidden p-2.5 rounded border border-rose-400 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 text-[11px] font-semibold">
+            [SEC] Conteudo nao-matematico rejeitado pelo contrato estrito
+          </div>
+
+          <!-- Toggle Geometria da Chave -->
+          <div class="flex items-center justify-between p-2.5 rounded border border-slate-200 dark:border-slate-800 text-xs">
+            <label for="cal-has-chave" class="font-medium cursor-pointer">
+              Geometria da Chave em "L" detectada na folha
+            </label>
+            <input id="cal-has-chave" type="checkbox" checked class="w-4 h-4 rounded" />
+          </div>
+
+          <!-- Campos dos 4 Setores Principais -->
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label for="cal-dividend" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Dividendo (lido)</label>
+              <input id="cal-dividend" type="text" data-strict-math="true" placeholder="Ex: 4120" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
+            </div>
+            <div>
+              <label for="cal-divisor" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Divisor (lido)</label>
+              <input id="cal-divisor" type="text" data-strict-math="true" placeholder="Ex: 4" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
+            </div>
+            <div>
+              <label for="cal-quotient" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Quociente (lido)</label>
+              <input id="cal-quotient" type="text" data-strict-math="true" placeholder="Ex: 1030" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
+            </div>
+            <div>
+              <label for="cal-remainder" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Resto Final (lido)</label>
+              <input id="cal-remainder" type="text" data-strict-math="true" placeholder="Ex: 0" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
+            </div>
+          </div>
+
+          <!-- Cascata de Passos (Dividendo Parcial / Produto Subtraido / Resto Parcial) -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Cascata de Restos Parciais</span>
+              <button id="btn-add-cascade-step" type="button" class="px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+                + Adicionar Passo
+              </button>
+            </div>
+            <div id="cascade-steps-editor" class="space-y-2 max-h-56 overflow-y-auto pr-1">
+              <!-- Linhas editaveis via JS -->
+            </div>
+          </div>
+
+          <button
+            id="btn-evaluate-engine"
+            type="button"
+            class="w-full px-4 py-2.5 rounded bg-sky-800 hover:bg-sky-900 dark:bg-sky-600 dark:hover:bg-sky-500 text-white text-xs font-bold transition"
+          >
+            Avaliar no Motor Deterministico -&gt;
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ETAPA 05: DIAGNOSTICO DETERMINISTICO E PERSISTENCIA ==================== -->
+    <section id="stage-5" class="hidden space-y-5">
+      <!-- Banner de Status do Diagnostico -->
+      <div id="diag-banner" class="rounded-lg border p-5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span id="diag-status-badge" class="px-2 py-0.5 rounded font-bold">[OK] CHAVE_COMPLETA</span>
+              <span id="diag-qcode" class="font-semibold opacity-80">N1-Q01</span>
+              <span id="diag-saved-badge" class="text-[11px] opacity-80">[LOCALSTORAGE::SALVO]</span>
+            </div>
+            <h2 id="diag-title" class="mt-2 text-lg font-bold">Titulo do Diagnostico</h2>
+            <p id="diag-guidance" class="mt-1 text-xs leading-relaxed opacity-95"></p>
+          </div>
+          <div class="grid grid-cols-3 gap-2 shrink-0 text-center">
+            <div class="p-2.5 rounded bg-white/70 dark:bg-black/25 border border-current/20">
+              <div class="text-[10px] uppercase opacity-75">Resultado</div>
+              <div id="diag-metric-res" class="text-sm font-bold mt-0.5">--</div>
+            </div>
+            <div class="p-2.5 rounded bg-white/70 dark:bg-black/25 border border-current/20">
+              <div class="text-[10px] uppercase opacity-75">Sim. Estrutural S</div>
+              <div id="diag-metric-sim" class="text-sm font-bold mt-0.5">0.000</div>
+            </div>
+            <div class="p-2.5 rounded bg-white/70 dark:bg-black/25 border border-current/20">
+              <div class="text-[10px] uppercase opacity-75">Divergencia</div>
+              <div id="diag-metric-div" class="text-sm font-bold mt-0.5">NENHUMA</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Comparacao Lado a Lado: Chave Oficial vs Tentativa Calibrada -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Diagrama Oficial Gerado Deterministicamente -->
+        <div class="lg:col-span-6 bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-5 space-y-4">
+          <div class="flex items-center justify-between text-xs border-b border-slate-200 dark:border-slate-800 pb-2">
+            <span class="font-bold">[GABARITO_OFICIAL] ARVORE DETERMINISTICA DA CHAVE</span>
+            <span id="diag-proof-tag" class="text-[11px] text-slate-500">Prova real</span>
+          </div>
+
+          <div id="diag-norm-note" class="hidden text-xs px-2.5 py-1.5 rounded bg-sky-50 dark:bg-sky-950/40 border border-sky-300 dark:border-sky-800 text-sky-900 dark:text-sky-300"></div>
+
+          <div class="p-4 rounded bg-slate-50 dark:bg-[#0d1117] border border-slate-200 dark:border-slate-800 overflow-x-auto">
+            <div id="diag-official-chave" class="chave-diagram text-slate-900 dark:text-slate-100">
+              <!-- Diagrama oficial -->
+            </div>
+          </div>
+
+          <div>
+            <p class="text-[11px] font-bold text-slate-500 uppercase mb-2">Passos Esperados (Cascata Oficial)</p>
+            <div id="diag-expected-steps" class="space-y-1.5 text-xs">
+              <!-- Tabela/Lista de passos esperados -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Auditoria da Tentativa + Miniatura Vetorial -->
+        <div class="lg:col-span-6 bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-5 space-y-4">
+          <div class="flex items-center justify-between text-xs border-b border-slate-200 dark:border-slate-800 pb-2">
+            <span class="font-bold">[AUDITORIA] TENTATIVA CALIBRADA + VETOR</span>
+            <span id="diag-quadrant-tag" class="text-[11px] text-slate-500">ROI: Q1</span>
+          </div>
+
+          <!-- Decomposicao da Similaridade S -->
+          <div id="diag-similarity-breakdown" class="grid grid-cols-2 gap-2 text-[11px]">
+            <!-- Fatores de S -->
+          </div>
+
+          <!-- Comparacao passo a passo -->
+          <div>
+            <p class="text-[11px] font-bold text-slate-500 uppercase mb-2">Comparacao da Cascata Informada</p>
+            <div id="diag-step-diff" class="space-y-1.5 text-xs">
+              <!-- Diff passo a passo -->
+            </div>
+          </div>
+
+          <!-- Miniatura SVG Vetorial Persistida -->
+          <div>
+            <p class="text-[11px] font-bold text-slate-500 uppercase mb-2">Registro Vetorial Salvo (Zero-Retention)</p>
+            <div id="diag-vector-thumb" class="h-36 rounded border border-slate-300 dark:border-slate-700 vector-grid-bg flex items-center justify-center overflow-hidden">
+              <!-- Miniatura SVG -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Acoes Finais -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button type="button" data-goto-stage="1" class="px-4 py-2 rounded bg-sky-800 hover:bg-sky-900 dark:bg-sky-600 dark:hover:bg-sky-500 text-white font-semibold transition">
+            Voltar ao Catalogo
+          </button>
+          <button id="btn-retry-exercise" type="button" class="px-4 py-2 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] hover:bg-slate-100 dark:hover:bg-slate-800 font-medium transition">
+            Refazer Exercicio
+          </button>
+        </div>
+
+        <button id="btn-export-session-bottom" type="button" class="px-4 py-2 rounded border border-emerald-500 dark:border-emerald-700 text-emerald-900 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:opacity-90 text-xs font-semibold transition">
+          Exportar JSON da Sessao (chave_lab::v1::session)
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL DE CONFIRMACAO LIMPAR SESSAO ==================== -->
+  <div id="clear-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4" role="dialog" aria-modal="true">
+    <div class="w-full max-w-md rounded-lg bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 p-5 shadow-xl">
+      <div class="text-xs font-bold text-rose-700 dark:text-rose-400">[WARN] CONFIRMACAO DE RESET</div>
+      <h3 class="mt-1 text-base font-bold text-slate-900 dark:text-white">Limpar historico da sessao local?</h3>
+      <p class="mt-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+        Todas as tentativas salvas em <span class="font-semibold">chave_lab::v1::session</span> serao removidas e um novo <span class="font-semibold">session_token</span> sera gerado.
+      </p>
+      <div class="mt-5 flex justify-end gap-2 text-xs">
+        <button id="btn-clear-cancel" type="button" class="px-3 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+          Cancelar
+        </button>
+        <button id="btn-clear-confirm" type="button" class="px-3 py-1.5 rounded bg-rose-700 hover:bg-rose-800 text-white font-semibold">
+          Confirmar Limpeza
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MOLDE A4 PARA IMPRESSAO (4 QUADRANTES + FIDUCIAIS) ==================== -->
+  <section id="print-molde-a4">
+    <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:10px;">
+      <div>
+        <div style="font-size:14px; font-weight:700;">CADERNO CHAVE LAB :: MOLDE A4 (4 QUADRANTES)</div>
+        <div style="font-size:10px; color:#334155;">Arme uma conta por quadrante. Mantenha os marcadores fiduciais (+) visiveis ao fotografar.</div>
+      </div>
+      <div style="font-size:10px; text-align:right;">
+        <div>DATA: ____/____/______</div>
+        <div>SESSAO: <span id="print-session-short">--------</span></div>
+      </div>
+    </div>
+
+    <!-- Container com 4 marcadores fiduciais (+) nos cantos externos -->
+    <div style="position:relative; padding:18px; height:246mm; box-sizing:border-box;">
+      <div style="position:absolute; top:0; left:0; font-size:20px; font-weight:700; line-height:1;">+</div>
+      <div style="position:absolute; top:0; right:0; font-size:20px; font-weight:700; line-height:1;">+</div>
+      <div style="position:absolute; bottom:0; left:0; font-size:20px; font-weight:700; line-height:1;">+</div>
+      <div style="position:absolute; bottom:0; right:0; font-size:20px; font-weight:700; line-height:1;">+</div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:10px; height:100%;">
+        <div class="a4-quad-cell" style="padding:8px;">
+          <div style="font-size:11px; font-weight:700; background:#fff; display:inline-block; padding:1px 5px; border:1px solid #000;">[Q1] CODIGO: ________</div>
+        </div>
+        <div class="a4-quad-cell" style="padding:8px;">
+          <div style="font-size:11px; font-weight:700; background:#fff; display:inline-block; padding:1px 5px; border:1px solid #000;">[Q2] CODIGO: ________</div>
+        </div>
+        <div class="a4-quad-cell" style="padding:8px;">
+          <div style="font-size:11px; font-weight:700; background:#fff; display:inline-block; padding:1px 5px; border:1px solid #000;">[Q3] CODIGO: ________</div>
+        </div>
+        <div class="a4-quad-cell" style="padding:8px;">
+          <div style="font-size:11px; font-weight:700; background:#fff; display:inline-block; padding:1px 5px; border:1px solid #000;">[Q4] CODIGO: ________</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== CODIGO DO WEB WORKER REAL (BLOB URL) ==================== -->
+  <script id="vision-worker-source" type="text/plain">
+    /**
+     * Web Worker isolado para pipeline seguro de CDR, Visao Computacional e Vetorizacao RDP.
+     * Executa 100% fora da main thread e zera explicitamente buffers de imagem antes de retornar.
+     */
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function checkMagicBytes(bytes) {
+      if (!bytes || bytes.length < 8) return { valid: false, format: 'UNKNOWN' };
+      const isPng =
+        bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
+        bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A;
+      if (isPng) return { valid: true, format: 'PNG' };
+      const isJpeg = bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF;
+      if (isJpeg) return { valid: true, format: 'JPEG' };
+      return { valid: false, format: 'INVALID' };
+    }
+
+    // Conversao para escala de cinza + calculo real do limiar de Otsu
+    function computeOtsuBinary(rgba, width, height) {
+      const total = width * height;
+      const gray = new Uint8Array(total);
+      const hist = new Uint32Array(256);
+
+      for (let i = 0, p = 0; i < total; i++, p += 4) {
+        const lum = Math.round(0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]);
+        gray[i] = lum;
+        hist[lum]++;
+      }
+
+      let sumAll = 0;
+      for (let t = 0; t < 256; t++) sumAll += t * hist[t];
+
+      let sumB = 0;
+      let wB = 0;
+      let maxVar = -1;
+      let threshold = 140;
+
+      for (let t = 0; t < 256; t++) {
+        wB += hist[t];
+        if (wB === 0) continue;
+        const wF = total - wB;
+        if (wF === 0) break;
+        sumB += t * hist[t];
+        const mB = sumB / wB;
+        const mF = (sumAll - sumB) / wF;
+        const diff = mB - mF;
+        const betweenVar = wB * wF * diff * diff;
+        if (betweenVar > maxVar) {
+          maxVar = betweenVar;
+          threshold = t;
+        }
+      }
+
+      // Garante separacao limpa para papel branco com tinta escura
+      const effectiveThreshold = Math.min(threshold, 210);
+      const binary = new Uint8Array(total);
+      let inkPixels = 0;
+
+      for (let i = 0; i < total; i++) {
+        if (gray[i] < effectiveThreshold) {
+          binary[i] = 1;
+          inkPixels++;
+        }
+      }
+
+      return { gray, binary, threshold: effectiveThreshold, inkPixels };
+    }
+
+    // Remocao de pautas horizontais de caderno e ruido sal-e-pimenta
+    function removeRuledLinesAndNoise(binary, width, height) {
+      let removedLinePixels = 0;
+      for (let y = 2; y < height - 2; y++) {
+        let count = 0;
+        const rowOff = y * width;
+        for (let x = 0; x < width; x++) count += binary[rowOff + x];
+        // Linha pautada continua atravessando grande largura do ROI
+        if (count > width * 0.62) {
+          for (let x = 0; x < width; x++) {
+            const hasVerticalInk =
+              binary[(y - 2) * width + x] === 1 && binary[(y + 2) * width + x] === 1;
+            if (!hasVerticalInk && binary[rowOff + x] === 1) {
+              binary[rowOff + x] = 0;
+              removedLinePixels++;
+            }
+          }
+        }
+      }
+
+      // Filtro de ruido isolado (vizinhanca 3x3)
+      const cleaned = new Uint8Array(binary.length);
+      let noiseRemoved = 0;
+      for (let y = 1; y < height - 1; y++) {
+        for (let x = 1; x < width - 1; x++) {
+          const idx = y * width + x;
+          if (binary[idx] === 1) {
+            let n = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                n += binary[(y + dy) * width + (x + dx)];
+              }
+            }
+            if (n >= 2) {
+              cleaned[idx] = 1;
+            } else {
+              noiseRemoved++;
+            }
+          }
+        }
+      }
+      return { cleaned, removedLinePixels, noiseRemoved };
+    }
+
+    // Distancia perpendicular ponto-segmento para Ramer-Douglas-Peucker
+    function perpDist(pt, lineStart, lineEnd) {
+      const dx = lineEnd[0] - lineStart[0];
+      const dy = lineEnd[1] - lineStart[1];
+      if (dx === 0 && dy === 0) {
+        return Math.hypot(pt[0] - lineStart[0], pt[1] - lineStart[1]);
+      }
+      const t = ((pt[0] - lineStart[0]) * dx + (pt[1] - lineStart[1]) * dy) / (dx * dx + dy * dy);
+      const projX = lineStart[0] + t * dx;
+      const projY = lineStart[1] + t * dy;
+      return Math.hypot(pt[0] - projX, pt[1] - projY);
+    }
+
+    // Algoritmo Ramer-Douglas-Peucker
+    function rdpSimplify(points, epsilon) {
+      if (points.length <= 2) return points;
+      let maxDist = 0;
+      let index = 0;
+      const end = points.length - 1;
+      for (let i = 1; i < end; i++) {
+        const d = perpDist(points[i], points[0], points[end]);
+        if (d > maxDist) {
+          index = i;
+          maxDist = d;
+        }
+      }
+      if (maxDist > epsilon) {
+        const left = rdpSimplify(points.slice(0, index + 1), epsilon);
+        const right = rdpSimplify(points.slice(index), epsilon);
+        return left.slice(0, -1).concat(right);
+      }
+      return [points[0], points[end]];
+    }
+
+    // Extracao de contornos conectados e simplificacao em polilinhas puras [[[x,y], ...]]
+    function tracePolylines(binary, width, height) {
+      const border = new Uint8Array(width * height);
+      for (let y = 1; y < height - 1; y++) {
+        for (let x = 1; x < width - 1; x++) {
+          const idx = y * width + x;
+          if (binary[idx] === 1) {
+            if (
+              binary[idx - 1] === 0 || binary[idx + 1] === 0 ||
+              binary[idx - width] === 0 || binary[idx + width] === 0
+            ) {
+              border[idx] = 1;
+            }
+          }
+        }
+      }
+
+      const visited = new Uint8Array(width * height);
+      const dirs = [
+        [1, 0], [1, 1], [0, 1], [-1, 1],
+        [-1, 0], [-1, -1], [0, -1], [1, -1]
+      ];
+      const polylines = [];
+      let rawVertices = 0;
+      let rdpVertices = 0;
+
+      for (let y = 1; y < height - 1; y++) {
+        for (let x = 1; x < width - 1; x++) {
+          const startIdx = y * width + x;
+          if (border[startIdx] === 1 && visited[startIdx] === 0) {
+            const chain = [];
+            let cx = x;
+            let cy = y;
+            visited[startIdx] = 1;
+            chain.push([cx, cy]);
+
+            let guard = 0;
+            while (guard < 1600) {
+              guard++;
+              let foundNext = false;
+              for (let d = 0; d < 8; d++) {
+                const nx = cx + dirs[d][0];
+                const ny = cy + dirs[d][1];
+                if (nx <= 0 || nx >= width - 1 || ny <= 0 || ny >= height - 1) continue;
+                const nIdx = ny * width + nx;
+                if (border[nIdx] === 1 && visited[nIdx] === 0) {
+                  visited[nIdx] = 1;
+                  cx = nx;
+                  cy = ny;
+                  chain.push([cx, cy]);
+                  foundNext = true;
+                  break;
+                }
+              }
+              if (!foundNext) break;
+            }
+
+            if (chain.length >= 6) {
+              rawVertices += chain.length;
+              const simplified = rdpSimplify(chain, 1.8).map(p => [Math.round(p[0]), Math.round(p[1])]);
+              if (simplified.length >= 2) {
+                rdpVertices += simplified.length;
+                polylines.push(simplified);
+              }
+            }
+          }
+          if (polylines.length >= 260) break;
+        }
+        if (polylines.length >= 260) break;
+      }
+
+      return { polylines, rawVertices, rdpVertices };
+    }
+
+    // Calibracao espacial dos 4 setores da chave com base na geometria das polilinhas
+    function calibrateSectors(polylines, width, height) {
+      // Busca segmentos verticais e horizontais mais proeminentes para localizar a chave em "L"
+      let bestVertX = Math.round(width * 0.56);
+      let bestVertLen = 0;
+      let bestHorizY = Math.round(height * 0.34);
+      let bestHorizLen = 0;
+
+      for (let i = 0; i < polylines.length; i++) {
+        const pl = polylines[i];
+        for (let j = 0; j < pl.length - 1; j++) {
+          const dx = Math.abs(pl[j + 1][0] - pl[j][0]);
+          const dy = Math.abs(pl[j + 1][1] - pl[j][1]);
+          const mx = (pl[j][0] + pl[j + 1][0]) / 2;
+          const my = (pl[j][1] + pl[j + 1][1]) / 2;
+
+          if (dy > 18 && dx < 6 && mx > width * 0.28 && mx < width * 0.80 && my < height * 0.65) {
+            if (dy > bestVertLen) {
+              bestVertLen = dy;
+              bestVertX = Math.round(mx);
+            }
+          }
+          if (dx > 22 && dy < 6 && mx > width * 0.35 && my > height * 0.14 && my < height * 0.58) {
+            if (dx > bestHorizLen) {
+              bestHorizLen = dx;
+              bestHorizY = Math.round(my);
+            }
+          }
+        }
+      }
+
+      const splitX = bestVertLen > 20 ? bestVertX : Math.round(width * 0.56);
+      const splitY = bestHorizLen > 24 ? bestHorizY : Math.round(height * 0.34);
+      const chaveGeometryDetected = bestVertLen > 18 && bestHorizLen > 20;
+
+      const counts = { dividend: 0, divisor: 0, quotient: 0, cascade: 0 };
+      for (let i = 0; i < polylines.length; i++) {
+        const pl = polylines[i];
+        let sx = 0, sy = 0;
+        for (let k = 0; k < pl.length; k++) { sx += pl[k][0]; sy += pl[k][1]; }
+        const cx = sx / pl.length;
+        const cy = sy / pl.length;
+        if (cx <= splitX && cy <= splitY) counts.dividend++;
+        else if (cx > splitX && cy <= splitY) counts.divisor++;
+        else if (cx > splitX && cy > splitY) counts.quotient++;
+        else counts.cascade++;
+      }
+
+      return { splitX, splitY, chaveGeometryDetected, counts };
+    }
+
+    self.onmessage = async function (event) {
+      const { rawBytesBuffer, rgbaBuffer, width, height, quadrantLabel } = event.data;
+      const rawBytes = new Uint8Array(rawBytesBuffer);
+      const rgba = new Uint8ClampedArray(rgbaBuffer);
+
+      try {
+        // 1. (10%) CDR
+        self.postMessage({
+          type: 'progress',
+          percent: 10,
+          stage: 'CDR',
+          log: '[CDR] Validando Magic Bytes do container e descartando metadados EXIF/ancilares...'
+        });
+        const magic = checkMagicBytes(rawBytes);
+        await sleep(320);
+        if (!magic.valid) {
+          rawBytes.fill(0);
+          rgba.fill(0);
+          self.postMessage({
+            type: 'error',
+            log: '[SEC] Magic Bytes invalidos detectados no Web Worker. Operacao abortada.'
+          });
+          return;
+        }
+        self.postMessage({
+          type: 'log',
+          log: '[CDR] Assinatura binaria validada (' + magic.format + '). Payload de entrada: ' + rawBytes.length + ' bytes.'
+        });
+
+        // 2. (28%) CV - Escala de cinza e Otsu
+        self.postMessage({
+          type: 'progress',
+          percent: 28,
+          stage: 'CV',
+          log: '[CV] Convertendo ROI (' + width + 'x' + height + 'px) para luminancia e calculando limiar de Otsu...'
+        });
+        const { gray, binary, threshold, inkPixels } = computeOtsuBinary(rgba, width, height);
+        await sleep(380);
+        self.postMessage({
+          type: 'log',
+          log: '[CV] Limiar Otsu otimo: T=' + threshold + ' | Pixels de tinta detectados: ' + inkPixels + '.'
+        });
+
+        // 3. (48%) ROI - Limpeza de pautas e ruido
+        self.postMessage({
+          type: 'progress',
+          percent: 48,
+          stage: 'ROI',
+          log: '[ROI] Isolando quadrante ' + quadrantLabel + ' e removendo pautas horizontais / ruido...'
+        });
+        const { cleaned, removedLinePixels, noiseRemoved } = removeRuledLinesAndNoise(binary, width, height);
+        await sleep(380);
+        self.postMessage({
+          type: 'log',
+          log: '[ROI] Pautas filtradas: ' + removedLinePixels + ' px | Ruido removido: ' + noiseRemoved + ' px.'
+        });
+
+        // 4. (68%) VEC - Contornos + RDP + Wipe de RAM
+        self.postMessage({
+          type: 'progress',
+          percent: 68,
+          stage: 'VEC',
+          log: '[VEC] Rastreando contornos e aplicando simplificacao Ramer-Douglas-Peucker...'
+        });
+        const { polylines, rawVertices, rdpVertices } = tracePolylines(cleaned, width, height);
+
+        // Descarte explicito da imagem original e buffers intermediarios da RAM
+        const wipedBytesCount = rawBytes.byteLength + rgba.byteLength + gray.byteLength + binary.byteLength + cleaned.byteLength;
+        rawBytes.fill(0);
+        rgba.fill(0);
+        gray.fill(0);
+        binary.fill(0);
+        cleaned.fill(0);
+
+        await sleep(420);
+        self.postMessage({
+          type: 'log',
+          log: '[VEC] ' + polylines.length + ' polilinhas extraidas (' + rawVertices + ' -> ' + rdpVertices + ' vertices RDP).'
+        });
+        self.postMessage({
+          type: 'log',
+          log: '[SEC] ZERO-RETENTION concluido: ' + wipedBytesCount + ' bytes de bitmap zerados (buffer.fill(0)).'
+        });
+
+        // 5. (86%) OCR - Calibracao espacial dos 4 setores
+        self.postMessage({
+          type: 'progress',
+          percent: 86,
+          stage: 'OCR',
+          log: '[OCR] Calibrando setores espaciais da Chave Brasileira (Dividendo, Divisor, Quociente, Cascata)...'
+        });
+        const sectors = calibrateSectors(polylines, width, height);
+        await sleep(380);
+        self.postMessage({
+          type: 'log',
+          log: '[OCR] Intersecao da chave em (' + sectors.splitX + ', ' + sectors.splitY + ') | Geometria L: ' + (sectors.chaveGeometryDetected ? 'SIM' : 'PARCIAL') + '.'
+        });
+
+        // 6. (100%) EVAL - Pronto
+        self.postMessage({
+          type: 'progress',
+          percent: 100,
+          stage: 'EVAL',
+          log: '[EVAL] Artefato vetorial sanitizado pronto para calibragem deterministica.'
+        });
+        await sleep(260);
+
+        self.postMessage({
+          type: 'done',
+          payload: {
+            polylines,
+            width,
+            height,
+            sectors,
+            wipedBytesCount,
+            otsuThreshold: threshold,
+            rawVertices,
+            rdpVertices
+          }
+        });
+      } catch (err) {
+        rawBytes.fill(0);
+        rgba.fill(0);
+        self.postMessage({
+          type: 'error',
+          log: '[ERR] Falha interna no Web Worker: ' + (err && err.message ? err.message : 'erro desconhecido')
+        });
+      }
+    };
+  </script>
+
+  <!-- ==================== LOGICA PRINCIPAL DA APLICACAO ==================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CATALOGO DE 28 EXERCICIOS EM 7 NIVEIS (ESPELHO DO SEED SQLITE3)
+      // =========================================================================
+      const LEVELS = [
+        { id: 1, title: 'N1 :: Exata Simples', focus: 'Divisor de 1 algarismo com resto zero' },
+        { id: 2, title: 'N2 :: Resto Nao-Nulo', focus: 'Divisao euclidiana inteira (0 < r < d)' },
+        { id: 3, title: 'N3 :: Zero Intercalado', focus: 'Insercao obrigatoria de zero no quociente' },
+        { id: 4, title: 'N4 :: Divisor 2 Algarismos', focus: 'Estimativa de multiplos do divisor' },
+        { id: 5, title: 'N5 :: Quociente Decimal', focus: 'Extensao decimal com virgula ate resto zero' },
+        { id: 6, title: 'N6 :: Dividendo Decimal', focus: 'Igualar casas decimais e eliminar virgula' },
+        { id: 7, title: 'N7 :: Divisor Decimal', focus: 'Normalizacao de divisor decimal na chave' }
+      ];
+
+      // Fonte unica: content/catalog.json (28 questoes do seed-db.mjs), injetado no build.
+      const QUESTIONS = window.__CATALOG__.questions.map(q => ({
+        id: q.id, level: q.level_id, dividend: q.dividend, divisor: q.divisor,
+        mode: q.mode === "euclidean" ? "euclidean" : "decimal", seedMode: q.mode,
+        focus: (window.__CATALOG__.levels.find(l => l.id === q.level_id) || {}).pedagogical_focus || "",
+        traps: q.traps
+      }));
+
+      // =========================================================================
+      // 2. MOTOR DETERMINISTICO DO METODO DA CHAVE BRASILEIRO (JS PURO)
+      // =========================================================================
+      function normalizeDecimalPair(dividendStr, divisorStr) {
+        const cleanA = dividendStr.trim().replace(/\./g, '');
+        const cleanB = divisorStr.trim().replace(/\./g, '');
+        const partsA = cleanA.split(',');
+        const partsB = cleanB.split(',');
+        const decA = partsA[1] ? partsA[1].length : 0;
+        const decB = partsB[1] ? partsB[1].length : 0;
+        const maxDec = Math.max(decA, decB);
+
+        const intA = (partsA[0] + (partsA[1] || '').padEnd(maxDec, '0')).replace(/^0+(?=\d)/, '');
+        const intB = (partsB[0] + (partsB[1] || '').padEnd(maxDec, '0')).replace(/^0+(?=\d)/, '');
+
+        return {
+          normDividendStr: intA || '0',
+          normDivisorStr: intB || '1',
+          normDivisorNum: parseInt(intB || '1', 10),
+          hadDecimalInput: maxDec > 0,
+          maxDec
+        };
+      }
+
+      /**
+       * Gera a arvore deterministica completa do algoritmo da chave brasileira.
+       * Sem ponto flutuante (aritmetica exata por digitos).
+       */
+      function generateExpectedChaveTree(question) {
+        const norm = normalizeDecimalPair(question.dividend, question.divisor);
+        const dividendDigits = norm.normDividendStr.split('');
+        const d = norm.normDivisorNum;
+        const dividendNum = parseInt(norm.normDividendStr, 10);
+
+        const steps = [];
+        let quotientStr = '';
+        let rem = 0;
+        let firstLineDividend = norm.normDividendStr;
+
+        if (dividendNum < d && question.mode === 'decimal') {
+          // Caso especial: dividendo menor que o divisor (ex: 3 : 8)
+          quotientStr = '0,';
+          let current = dividendNum * 10;
+          let extraZeros = 1;
+          while (current < d && extraZeros < 5) {
+            quotientStr += '0';
+            current *= 10;
+            extraZeros++;
+          }
+          firstLineDividend = String(current);
+          let col = firstLineDividend.length - 1;
+
+          for (let decIter = 0; decIter < 6; decIter++) {
+            const qDigit = Math.floor(current / d);
+            const product = qDigit * d;
+            rem = current - product;
+            quotientStr += String(qDigit);
+
+            steps.push({
+              stepIndex: steps.length + 1,
+              partialDividend: String(current),
+              quotientDigit: String(qDigit),
+              subtractedProduct: String(product),
+              partialRemainder: String(rem),
+              isIntercalatedZero: qDigit === 0,
+              isDecimalStep: true,
+              alignCol: col
+            });
+
+            if (rem === 0) break;
+            current = rem * 10;
+            col++;
+          }
+        } else {
+          // Seleciona menor prefixo >= d
+          let idx = 0;
+          let current = 0;
+          while (idx < dividendDigits.length) {
+            current = current * 10 + parseInt(dividendDigits[idx], 10);
+            if (current >= d || idx === dividendDigits.length - 1) break;
+            idx++;
+          }
+
+          // Passos da parte inteira
+          while (idx < dividendDigits.length) {
+            const qDigit = Math.floor(current / d);
+            const product = qDigit * d;
+            rem = current - product;
+            quotientStr += String(qDigit);
+
+            steps.push({
+              stepIndex: steps.length + 1,
+              partialDividend: String(current),
+              quotientDigit: String(qDigit),
+              subtractedProduct: String(product),
+              partialRemainder: String(rem),
+              isIntercalatedZero: qDigit === 0 && steps.length > 0,
+              isDecimalStep: false,
+              alignCol: idx
+            });
+
+            idx++;
+            if (idx < dividendDigits.length) {
+              current = rem * 10 + parseInt(dividendDigits[idx], 10);
+            }
+          }
+
+          // Extensao decimal se modo === 'decimal' e resto > 0
+          if (question.mode === 'decimal' && rem > 0) {
+            quotientStr += ',';
+            let col = dividendDigits.length;
+            for (let decIter = 0; decIter < 6 && rem > 0; decIter++) {
+              current = rem * 10;
+              const qDigit = Math.floor(current / d);
+              const product = qDigit * d;
+              rem = current - product;
+              quotientStr += String(qDigit);
+
+              steps.push({
+                stepIndex: steps.length + 1,
+                partialDividend: String(current),
+                quotientDigit: String(qDigit),
+                subtractedProduct: String(product),
+                partialRemainder: String(rem),
+                isIntercalatedZero: qDigit === 0,
+                isDecimalStep: true,
+                alignCol: col
+              });
+
+              col++;
+            }
+          }
+        }
+
+        // Constroi linhas alinhadas do diagrama da Chave Brasileira
+        const leftLines = [];
+        const padLeft = (str, rightCol) => {
+          const spaces = Math.max(0, rightCol - str.length + 2);
+          return ' '.repeat(spaces) + str;
+        };
+
+        leftLines.push(' ' + firstLineDividend);
+        steps.forEach((st, i) => {
+          const rightPos = st.alignCol;
+          if (i > 0) {
+            leftLines.push(padLeft(st.partialDividend, rightPos));
+          }
+          const subStr = '-' + st.subtractedProduct;
+          leftLines.push(padLeft(subStr, rightPos));
+          const barLen = Math.max(subStr.length, st.partialDividend.length);
+          leftLines.push(padLeft('-'.repeat(barLen), rightPos));
+          if (i === steps.length - 1) {
+            leftLines.push(padLeft(st.partialRemainder, rightPos));
+          }
+        });
+
+        const proof = rem === 0
+          ? `${quotientStr} * ${question.divisor} = ${question.dividend}`
+          : `${quotientStr} * ${question.divisor} + ${rem} = ${question.dividend}`;
+
+        return {
+          originalDividend: question.dividend,
+          originalDivisor: question.divisor,
+          normDividend: norm.normDividendStr,
+          normDivisor: norm.normDivisorStr,
+          hadDecimalInput: norm.hadDecimalInput,
+          normalizationNote: norm.hadDecimalInput
+            ? `[NORMALIZACAO] Igualando casas decimais: ${question.dividend} : ${question.divisor}  ==>  ${norm.normDividendStr} : ${norm.normDivisorStr}`
+            : '',
+          expectedQuotient: quotientStr,
+          expectedRemainder: String(rem),
+          steps,
+          leftLines,
+          proof
+        };
+      }
+
+      function normalizeNumericToken(val) {
+        if (val === null || val === undefined) return '';
+        let s = String(val).trim();
+        if (!s) return '';
+        if (s.includes(',')) {
+          let [intPart, decPart] = s.split(',');
+          intPart = (intPart || '0').replace(/^0+(?=\d)/, '') || '0';
+          decPart = (decPart || '').replace(/0+$/, '');
+          return decPart ? `${intPart},${decPart}` : intPart;
+        }
+        return s.replace(/^0+(?=\d)/, '') || '0';
+      }
+
+      /**
+       * Avalia a estrutura calibrada contra a arvore deterministica oficial
+       * e classifica rigorosamente em 1 dos 4 diagnosticos.
+       */
+      function evaluateChaveAttempt(tree, extracted) {
+        const expQ = normalizeNumericToken(tree.expectedQuotient);
+        const expR = normalizeNumericToken(tree.expectedRemainder);
+        const gotQ = normalizeNumericToken(extracted.quotient);
+        const gotR = normalizeNumericToken(extracted.finalRemainder);
+
+        const quotientMatch = gotQ !== '' && gotQ === expQ;
+        const remainderMatch = gotR !== '' && gotR === expR;
+        const resultExact = quotientMatch && remainderMatch;
+
+        // 1. Calculo da Similaridade Estrutural S (0.000 a 1.000)
+        // Peso 0.25: Geometria da chave em L presente
+        const sGeometry = extracted.hasChaveGeometry ? 0.25 : 0.0;
+
+        // Peso 0.15: Dividendo e divisor armados (aceita original ou normalizado)
+        const gotDivid = normalizeNumericToken(extracted.dividend);
+        const gotDivis = normalizeNumericToken(extracted.divisor);
+        const dividMatch =
+          gotDivid === normalizeNumericToken(tree.originalDividend) ||
+          gotDivid === normalizeNumericToken(tree.normDividend);
+        const divisMatch =
+          gotDivis === normalizeNumericToken(tree.originalDivisor) ||
+          gotDivis === normalizeNumericToken(tree.normDivisor);
+        const sSetup = (dividMatch ? 0.075 : 0) + (divisMatch ? 0.075 : 0);
+
+        // Peso 0.35: Sequencia de dividendos e restos parciais na cascata
+        // Peso 0.25: Subtracoes explicitas (produtos subtraidos) registradas
+        const expSteps = tree.steps;
+        const gotSteps = extracted.cascadeSteps || [];
+        let cascadeCoreHits = 0;
+        let explicitSubHits = 0;
+        let divergenceStep = null;
+        let divergenceReason = '';
+        const stepDiffs = [];
+
+        expSteps.forEach((expSt, idx) => {
+          const gotSt = gotSteps[idx];
+          if (!gotSt) {
+            stepDiffs.push({
+              stepIndex: expSt.stepIndex,
+              state: 'MISSING',
+              expected: expSt,
+              got: null,
+              note: 'Passo omitido na cascata.'
+            });
+            if (divergenceStep === null && !resultExact) {
+              divergenceStep = expSt.stepIndex;
+              divergenceReason = `Faltou executar o passo ${expSt.stepIndex} (dividendo parcial ${expSt.partialDividend}).`;
+            }
+            return;
+          }
+
+          const pdMatch = normalizeNumericToken(gotSt.partialDividend) === normalizeNumericToken(expSt.partialDividend);
+          const prMatch = normalizeNumericToken(gotSt.partialRemainder) === normalizeNumericToken(expSt.partialRemainder);
+          const subProvided = (gotSt.subtractedProduct || '').trim() !== '';
+          const subMatch = subProvided && normalizeNumericToken(gotSt.subtractedProduct) === normalizeNumericToken(expSt.subtractedProduct);
+
+          if (pdMatch && prMatch) {
+            cascadeCoreHits += 1;
+          } else if (pdMatch || prMatch) {
+            cascadeCoreHits += 0.4;
+          }
+
+          if (subMatch) {
+            explicitSubHits += 1;
+          }
+
+          let stState = 'OK';
+          let note = 'Passo aderente ao algoritmo oficial.';
+          if (!pdMatch || !prMatch || (subProvided && !subMatch)) {
+            stState = 'ERR';
+            if (!pdMatch) {
+              note = `Dividendo parcial esperado: ${expSt.partialDividend} (lido: ${gotSt.partialDividend || '--'}).`;
+            } else if (subProvided && !subMatch) {
+              note = `Produto subtraido esperado: ${expSt.subtractedProduct} (lido: ${gotSt.subtractedProduct}).`;
+            } else {
+              note = `Resto parcial esperado: ${expSt.partialRemainder} (lido: ${gotSt.partialRemainder || '--'}).`;
+            }
+            if (divergenceStep === null) {
+              divergenceStep = expSt.stepIndex;
+              divergenceReason = `Divergencia no passo ${expSt.stepIndex}: ${note}`;
+            }
+          } else if (!subProvided) {
+            stState = 'WARN';
+            note = 'Subtracao explicita omitida (estilo metodo curto).';
+          }
+
+          stepDiffs.push({
+            stepIndex: expSt.stepIndex,
+            state: stState,
+            expected: expSt,
+            got: gotSt,
+            note
+          });
+        });
+
+        const stepCount = Math.max(1, expSteps.length);
+        const sCascade = (cascadeCoreHits / stepCount) * 0.35;
+        const sExplicitSub = (explicitSubHits / stepCount) * 0.25;
+
+        const structuralSimilarity = Math.min(1, Math.max(0, Number((sGeometry + sSetup + sCascade + sExplicitSub).toFixed(3))));
+
+        // 2. Classificacao rigorosa nos 4 status
+        let status = 'ERRO_NO_ALGORITMO';
+        let feedbackCode = 'ALGO_DIVERGENCE';
+        let title = 'Erro detectado na execucao do algoritmo';
+        let guidance = '';
+
+        if (!resultExact) {
+          status = 'ERRO_NO_ALGORITMO';
+          feedbackCode = divergenceStep ? `DIVERGENCE_STEP_${divergenceStep}` : 'QUOTIENT_REMAINDER_MISMATCH';
+          title = divergenceStep
+            ? `Erro no Algoritmo :: Primeira divergencia no Passo ${divergenceStep}`
+            : 'Erro no Algoritmo :: Quociente ou resto divergente';
+          guidance = divergenceReason
+            ? `${divergenceReason} Resultado esperado: quociente ${tree.expectedQuotient} e resto ${tree.expectedRemainder}. Revise a tabuada do divisor ${tree.normDivisor} e o transporte de digitos nesse passo.`
+            : `O quociente lido (${extracted.quotient || '--'}) ou resto (${extracted.finalRemainder || '--'}) diverge do gabarito oficial (Q=${tree.expectedQuotient}, R=${tree.expectedRemainder}).`;
+        } else if (structuralSimilarity >= 0.85) {
+          status = 'CHAVE_COMPLETA';
+          feedbackCode = 'CHAVE_EXACT_MATCH';
+          title = 'Dominio Validado :: Metodo da Chave Completo';
+          guidance = `Resultado exato (Q=${tree.expectedQuotient}, R=${tree.expectedRemainder}) e estrutura completa da chave brasileira validada com similaridade S=${structuralSimilarity.toFixed(3)}.`;
+          divergenceStep = null;
+        } else if (structuralSimilarity >= 0.40) {
+          status = 'APROXIMACAO_METODO';
+          feedbackCode = 'METHOD_SHORT_OR_PARTIAL';
+          title = 'Aproximacao do Metodo :: Resultado correto, etapas parciais';
+          guidance = `Seu raciocinio se aproximou do Metodo da Chave e chegou ao resultado exato (Q=${tree.expectedQuotient}, R=${tree.expectedRemainder}), mas com similaridade estrutural S=${structuralSimilarity.toFixed(3)}. Provavelmente voce aplicou o metodo curto (omitindo as subtracoes explicitas) ou omitiu passos intermediarios da cascata. Registre cada subtracao abaixo do dividendo parcial para consolidar o algoritmo completo.`;
+        } else {
+          status = 'RESULTADO_SEM_CHAVE';
+          feedbackCode = 'RESULT_WITHOUT_CHAVE';
+          title = 'Alerta Metodologico :: Resultado igual, mas fora do Metodo da Chave';
+          guidance = `ALERTA: O resultado final (Q=${tree.expectedQuotient}, R=${tree.expectedRemainder}) esta correto, porem a estrutura submetida (S=${structuralSimilarity.toFixed(3)}) nao segue o Metodo da Chave. Arme a operacao explicitamente com dividendo, divisor na chave em L, quociente e cascata de restos parciais para validar o procedimento.`;
+        }
+
+        return {
+          status,
+          feedbackCode,
+          title,
+          guidance,
+          resultExact,
+          quotientMatch,
+          remainderMatch,
+          structuralSimilarity,
+          divergenceStep,
+          breakdown: {
+            sGeometry: Number(sGeometry.toFixed(3)),
+            sSetup: Number(sSetup.toFixed(3)),
+            sCascade: Number(sCascade.toFixed(3)),
+            sExplicitSub: Number(sExplicitSub.toFixed(3))
+          },
+          stepDiffs
+        };
+      }
+
+      // =========================================================================
+      // 3. SESSAO ANONIMA NO LOCALSTORAGE ("chave_lab::v1::session")
+      // =========================================================================
+      const SESSION_STORAGE_KEY = 'chave_lab::v1::session';
+      const THEME_STORAGE_KEY = 'chave_lab::v1::theme';
+
+      function generateUuid() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+          const r = (Math.random() * 16) | 0;
+          const v = c === 'x' ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        });
+      }
+
+      function loadSession() {
+        try {
+          const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.schemaVersion === 1 && parsed.sessionToken && Array.isArray(parsed.attempts)) {
+              return parsed;
+            }
+          }
+        } catch (err) {
+          console.error('Erro ao ler sessao localStorage:', err);
+        }
+        const fresh = {
+          schemaVersion: 1,
+          sessionToken: generateUuid(),
+          createdAt: new Date().toISOString(),
+          attempts: []
+        };
+        saveSession(fresh);
+        return fresh;
+      }
+
+      function saveSession(sessionObj) {
+        try {
+          localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionObj));
+        } catch (err) {
+          console.error('Erro ao gravar sessao localStorage:', err);
+        }
+      }
+
+      // =========================================================================
+      // 4. ESTADO DA ESTEIRA
+      // =========================================================================
+      let session = loadSession();
+
+      const appState = {
+        currentStage: 1,
+        maxReachedStage: 1,
+        filterLevel: 'ALL',
+        filterStatus: 'ALL',
+        activeQuestion: null,
+        activeTree: null,
+        // Etapa 02 (em memoria apenas durante Etapa 02; descartada apos Worker)
+        loadedImage: null,
+        loadedRawBytes: null,
+        detectedBlocks: [],
+        roi: null, // { x, y, w, h, label }
+        isDraggingRoi: false,
+        dragStart: null,
+        // Etapa 04 (Zero-Retention: apenas polilinhas JSON + setores)
+        vectorArtifact: null,
+        cascadeDraft: [],
+        // Etapa 05
+        lastDiagnostic: null
+      };
+
+      // =========================================================================
+      // 5. UTILITARIOS DE UI (TOAST, STEPPER, TEMA)
+      // =========================================================================
+      function showToast(kind, message) {
+        const box = document.getElementById('global-toast');
+        const msg = document.getElementById('global-toast-msg');
+        box.className = 'mb-4 p-3 rounded border text-xs flex items-center justify-between gap-3';
+        if (kind === 'sec' || kind === 'err') {
+          box.classList.add('border-rose-400', 'dark:border-rose-700', 'bg-rose-50', 'dark:bg-rose-950/50', 'text-rose-900', 'dark:text-rose-200');
+        } else if (kind === 'ok') {
+          box.classList.add('border-emerald-400', 'dark:border-emerald-700', 'bg-emerald-50', 'dark:bg-emerald-950/50', 'text-emerald-900', 'dark:text-emerald-200');
+        } else {
+          box.classList.add('border-sky-400', 'dark:border-sky-700', 'bg-sky-50', 'dark:bg-sky-950/50', 'text-sky-900', 'dark:text-sky-200');
+        }
+        msg.textContent = message;
+        box.classList.remove('hidden');
+      }
+
+      function hideToast() {
+        document.getElementById('global-toast').classList.add('hidden');
+      }
+
+      function updateHeader() {
+        document.getElementById('hdr-session-token').textContent = session.sessionToken.slice(0, 18) + '...';
+        document.getElementById('hdr-session-token').title = session.sessionToken;
+        document.getElementById('hdr-attempt-count').textContent = String(session.attempts.length);
+        document.getElementById('print-session-short').textContent = session.sessionToken.slice(0, 12).toUpperCase();
+      }
+
+      const STAGE_LABELS = [
+        { num: 1, tag: '[01] EXERCICIO' },
+        { num: 2, tag: '[02] QUADRANTE' },
+        { num: 3, tag: '[03] PROCESSAMENTO' },
+        { num: 4, tag: '[04] CALIBRAGEM' },
+        { num: 5, tag: '[05] DIAGNOSTICO' }
+      ];
+
+      function renderStepper() {
+        const ol = document.getElementById('pipeline-stepper');
+        ol.innerHTML = STAGE_LABELS.map((st, idx) => {
+          const isCurrent = appState.currentStage === st.num;
+          const isClickable = st.num === 1 || (st.num <= appState.maxReachedStage && st.num !== 3);
+          let cls = 'px-2.5 py-1 rounded border transition ';
+          if (isCurrent) {
+            cls += 'bg-sky-800 dark:bg-sky-600 text-white border-sky-800 dark:border-sky-500 font-bold';
+          } else if (st.num < appState.currentStage) {
+            cls += 'bg-white dark:bg-[#161b22] text-emerald-800 dark:text-emerald-400 border-emerald-400/60 dark:border-emerald-700/70';
+          } else {
+            cls += 'bg-transparent text-slate-400 dark:text-slate-600 border-slate-200 dark:border-slate-800';
+          }
+          const arrow = idx < STAGE_LABELS.length - 1
+            ? '<span class="text-slate-400 dark:text-slate-600 select-none">-&gt;</span>'
+            : '';
+          return `
+            <li class="inline-flex items-center gap-1.5">
+              <button type="button" ${isClickable ? `data-step-nav="${st.num}"` : 'disabled'} class="${cls} ${isClickable ? 'cursor-pointer hover:opacity-90' : 'cursor-default'}">
+                ${st.tag}
+              </button>
+              ${arrow}
+            </li>
+          `;
+        }).join('');
+
+        ol.querySelectorAll('[data-step-nav]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = Number(btn.getAttribute('data-step-nav'));
+            goToStage(target);
+          });
+        });
+      }
+
+      function goToStage(num) {
+        hideToast();
+        appState.currentStage = num;
+        if (num > appState.maxReachedStage) appState.maxReachedStage = num;
+        for (let i = 1; i <= 5; i++) {
+          const el = document.getElementById(`stage-${i}`);
+          if (el) el.classList.toggle('hidden', i !== num);
+        }
+        renderStepper();
+        if (num === 1) renderCatalog();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      // =========================================================================
+      // 6. ETAPA 01: CATALOGO E FILTROS
+      // =========================================================================
+      function getLatestAttemptForQuestion(questionId) {
+        for (let i = session.attempts.length - 1; i >= 0; i--) {
+          if (session.attempts[i].questionId === questionId) return session.attempts[i];
+        }
+        return null;
+      }
+
+      function renderCatalogFilters() {
+        const lvlContainer = document.getElementById('filter-levels');
+        const lvlOptions = [{ id: 'ALL', label: 'Todos Niveis (28)' }].concat(
+          LEVELS.map(l => ({ id: String(l.id), label: `N${l.id}` }))
+        );
+        lvlContainer.innerHTML = lvlOptions.map(opt => {
+          const active = appState.filterLevel === opt.id;
+          return `<button type="button" data-flvl="${opt.id}" class="px-2.5 py-1 rounded border transition ${
+            active
+              ? 'bg-sky-800 dark:bg-sky-600 text-white border-sky-800 dark:border-sky-500 font-semibold'
+              : 'bg-white dark:bg-[#0d1117] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }">${opt.label}</button>`;
+        }).join('');
+
+        lvlContainer.querySelectorAll('[data-flvl]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            appState.filterLevel = btn.getAttribute('data-flvl');
+            renderCatalogFilters();
+            renderCatalog();
+          });
+        });
+
+        const stContainer = document.getElementById('filter-status');
+        const stOptions = [
+          { id: 'ALL', label: 'Todos' },
+          { id: 'PENDING', label: 'Pendentes' },
+          { id: 'DONE', label: 'Concluidos' }
+        ];
+        stContainer.innerHTML = stOptions.map(opt => {
+          const active = appState.filterStatus === opt.id;
+          return `<button type="button" data-fstatus="${opt.id}" class="px-2.5 py-1 rounded border transition ${
+            active
+              ? 'bg-slate-900 dark:bg-slate-200 text-white dark:text-slate-900 border-slate-900 dark:border-slate-200 font-semibold'
+              : 'bg-white dark:bg-[#0d1117] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }">${opt.label}</button>`;
+        }).join('');
+
+        stContainer.querySelectorAll('[data-fstatus]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            appState.filterStatus = btn.getAttribute('data-fstatus');
+            renderCatalogFilters();
+            renderCatalog();
+          });
+        });
+      }
+
+      function statusBadgeHtml(attempt) {
+        if (!attempt) {
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] border border-slate-300 dark:border-slate-700 text-slate-500">[PENDENTE]</span>';
+        }
+        if (attempt.status === 'CHAVE_COMPLETA') {
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 font-semibold">[OK] CHAVE_COMPLETA</span>';
+        }
+        if (attempt.status === 'APROXIMACAO_METODO') {
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-semibold">[WARN] APROXIMACAO</span>';
+        }
+        if (attempt.status === 'RESULTADO_SEM_CHAVE') {
+          return '<span class="px-1.5 py-0.5 rounded text-[10px] border border-orange-400 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 font-semibold">[WARN] SEM_CHAVE</span>';
+        }
+        return '<span class="px-1.5 py-0.5 rounded text-[10px] border border-rose-400 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 font-semibold">[ERR] DIVERGENCIA</span>';
+      }
+
+      function renderCatalog() {
+        const grid = document.getElementById('catalog-grid');
+        const empty = document.getElementById('catalog-empty');
+
+        const list = QUESTIONS.filter(q => {
+          const latest = getLatestAttemptForQuestion(q.id);
+          const isDone = latest !== null;
+          if (appState.filterLevel !== 'ALL' && String(q.level) !== appState.filterLevel) return false;
+          if (appState.filterStatus === 'PENDING' && isDone) return false;
+          if (appState.filterStatus === 'DONE' && !isDone) return false;
+          return true;
+        });
+
+        if (list.length === 0) {
+          grid.innerHTML = '';
+          empty.classList.remove('hidden');
+          return;
+        }
+        empty.classList.add('hidden');
+
+        grid.innerHTML = list.map(q => {
+          const lvl = LEVELS.find(l => l.id === q.level);
+          const latest = getLatestAttemptForQuestion(q.id);
+          const simInfo = latest
+            ? `<div class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Ultima sim. S=${latest.structuralSimilarity.toFixed(3)} | ROI ${latest.quadrantSelected}</div>`
+            : `<div class="text-[10px] text-slate-400 dark:text-slate-500 mt-1">Gabarito bloqueado ate submissao na esteira</div>`;
+
+          return `
+            <article class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 flex flex-col justify-between hover:border-sky-600 dark:hover:border-sky-500 transition">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-sky-800 dark:text-sky-400">${q.id}</span>
+                  ${statusBadgeHtml(latest)}
+                </div>
+                <div class="mt-2.5 text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  ${q.dividend} : ${q.divisor}
+                </div>
+                <div class="mt-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  ${lvl.title}
+                </div>
+                <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  ${q.focus}
+                </p>
+                ${simInfo}
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <span class="text-[10px] text-slate-400 uppercase">${q.mode === 'decimal' ? 'DEC' : 'EUCL'}</span>
+                <button
+                  type="button"
+                  data-start-q="${q.id}"
+                  class="px-3 py-1.5 rounded bg-sky-800 hover:bg-sky-900 dark:bg-sky-600 dark:hover:bg-sky-500 text-white text-xs font-semibold transition"
+                >
+                  Iniciar Esteira -&gt;
+                </button>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('[data-start-q]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const qid = btn.getAttribute('data-start-q');
+            startExercisePipeline(qid);
+          });
+        });
+      }
+
+      function startExercisePipeline(questionId) {
+        const q = QUESTIONS.find(x => x.id === questionId);
+        if (!q) return;
+        appState.activeQuestion = q;
+        appState.activeTree = generateExpectedChaveTree(q);
+        appState.maxReachedStage = 2;
+
+        // Reseta captura anterior
+        clearCaptureState();
+
+        document.getElementById('s2-qcode').textContent = q.id;
+        document.getElementById('s2-qfocus').textContent = q.focus;
+        document.getElementById('s2-qexpr').textContent = `${q.dividend} : ${q.divisor}`;
+        goToStage(2);
+      }
+
+      // =========================================================================
+      // 7. ETAPA 02: MAGIC BYTES, FOLHA SIMULADA, DETECCAO DE BLOCOS E ROI
+      // =========================================================================
+      function clearCaptureState() {
+        appState.loadedImage = null;
+        appState.loadedRawBytes = null;
+        appState.detectedBlocks = [];
+        appState.roi = null;
+        const canvas = document.getElementById('roi-canvas');
+        canvas.classList.add('hidden');
+        document.getElementById('canvas-placeholder').classList.remove('hidden');
+        document.getElementById('preview-meta').textContent = 'Aguardando imagem...';
+        document.getElementById('roi-selected-badge').textContent = 'NENHUM';
+        document.getElementById('roi-coords-label').textContent = '--';
+        document.getElementById('detected-blocks-list').innerHTML =
+          '<span class="text-[11px] text-slate-400">Carregue uma folha para detectar blocos...</span>';
+        document.getElementById('magic-bytes-status').classList.add('hidden');
+        setRunWorkerEnabled(false);
+      }
+
+      function setRunWorkerEnabled(enabled) {
+        const btn = document.getElementById('btn-run-worker');
+        btn.disabled = !enabled;
+        btn.className = enabled
+          ? 'w-full px-4 py-2.5 rounded text-xs font-bold transition bg-sky-800 hover:bg-sky-900 dark:bg-sky-600 dark:hover:bg-sky-500 text-white cursor-pointer'
+          : 'w-full px-4 py-2.5 rounded text-xs font-bold transition bg-slate-200 text-slate-400 dark:bg-slate-800 dark:text-slate-500 cursor-not-allowed';
+      }
+
+      function validateClientMagicBytes(uint8, fileName) {
+        const box = document.getElementById('magic-bytes-status');
+        box.classList.remove('hidden');
+
+        // Rejeita explicitamente assinaturas textuais / SVG / XML / HTML
+        const headAscii = Array.from(uint8.slice(0, 64))
+          .map(b => (b >= 32 && b <= 126 ? String.fromCharCode(b) : ''))
+          .join('')
+          .toLowerCase();
+
+        const isSvgOrText = headAscii.includes('<svg') || headAscii.includes('<?xml') || headAscii.includes('<html') || headAscii.includes('<script');
+        const isPng =
+          uint8.length >= 8 &&
+          uint8[0] === 0x89 && uint8[1] === 0x50 && uint8[2] === 0x4E && uint8[3] === 0x47 &&
+          uint8[4] === 0x0D && uint8[5] === 0x0A && uint8[6] === 0x1A && uint8[7] === 0x0A;
+        const isJpeg =
+          uint8.length >= 3 &&
+          uint8[0] === 0xFF && uint8[1] === 0xD8 && uint8[2] === 0xFF;
+
+        if (isSvgOrText || (!isPng && !isJpeg)) {
+          box.className = 'p-2.5 rounded border border-rose-400 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 text-[11px] leading-relaxed font-semibold';
+          box.textContent = `[SEC] Arquivo rejeitado (${fileName || 'desconhecido'}): Magic Bytes nao correspondem a PNG/JPEG valido. SVG, scripts ou containers adulterados sao bloqueados.`;
+          showToast('sec', '[SEC] Upload bloqueado pela validacao de Magic Bytes. Envie apenas imagem PNG ou JPEG real.');
+          return { valid: false, format: null };
+        }
+
+        const fmt = isPng ? 'PNG (89 50 4E 47)' : 'JPEG (FF D8 FF)';
+        box.className = 'p-2.5 rounded border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 text-[11px] leading-relaxed';
+        box.textContent = `[OK] Magic Bytes validados: ${fmt} | Tamanho: ${(uint8.length / 1024).toFixed(1)} KB`;
+        return { valid: true, format: isPng ? 'image/png' : 'image/jpeg' };
+      }
+
+      async function handleIncomingBlob(blob, fileName) {
+        const buffer = await blob.arrayBuffer();
+        const uint8 = new Uint8Array(buffer);
+        const check = validateClientMagicBytes(uint8, fileName);
+        if (!check.valid) return;
+
+        // Decodifica em Image temporaria para preview e deteccao de blocos
+        const objectUrl = URL.createObjectURL(new Blob([uint8], { type: check.format }));
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(objectUrl);
+
+          // Redimensiona se necessario para manter desempenho responsivo (max 960px largura)
+          const maxW = 960;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+
+          const off = document.createElement('canvas');
+          off.width = w;
+          off.height = h;
+          const octx = off.getContext('2d', { willReadFrequently: true });
+          octx.drawImage(img, 0, 0, w, h);
+
+          appState.loadedImage = off;
+          appState.loadedRawBytes = uint8;
+
+          // Executa deteccao automatica de blocos de tinta (Connected Components em grade)
+          appState.detectedBlocks = detectInkBlocks(off);
+
+          // Seleciona automaticamente o Bloco #1 ou Q1
+          if (appState.detectedBlocks.length > 0) {
+            const b = appState.detectedBlocks[0];
+            appState.roi = { x: b.x, y: b.y, w: b.w, h: b.h, label: b.label };
+          } else {
+            appState.roi = { x: 0, y: 0, w: Math.round(w / 2), h: Math.round(h / 2), label: 'Q1' };
+          }
+
+          document.getElementById('canvas-placeholder').classList.add('hidden');
+          document.getElementById('roi-canvas').classList.remove('hidden');
+          document.getElementById('preview-meta').textContent = `${w}x${h}px | ${appState.detectedBlocks.length} bloco(s) detectado(s)`;
+          renderDetectedBlocksButtons();
+          drawRoiCanvas();
+          setRunWorkerEnabled(true);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          showToast('err', '[ERR] Nao foi possivel decodificar a imagem fornecida.');
+        };
+        img.src = objectUrl;
+      }
+
+      /**
+       * Deteccao automatica de blocos de tinta usando binarizacao em grade reduzida
+       * (ignora pautas claras e marcadores fiduciais nas margens) + Connected Components.
+       */
+      function detectInkBlocks(sourceCanvas) {
+        const w = sourceCanvas.width;
+        const h = sourceCanvas.height;
+        const ctx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+        const imgData = ctx.getImageData(0, 0, w, h).data;
+
+        const cellSize = 18;
+        const cols = Math.ceil(w / cellSize);
+        const rows = Math.ceil(h / cellSize);
+        const grid = new Uint8Array(cols * rows);
+
+        // Ignora margem de 4% (onde ficam fiduciais e bordas)
+        const minX = Math.floor(w * 0.04);
+        const maxX = Math.floor(w * 0.96);
+        const minY = Math.floor(h * 0.06);
+        const maxY = Math.floor(h * 0.94);
+
+        for (let gy = 0; gy < rows; gy++) {
+          for (let gx = 0; gx < cols; gx++) {
+            let darkCount = 0;
+            let sampleCount = 0;
+            const y0 = gy * cellSize;
+            const x0 = gx * cellSize;
+            for (let y = y0; y < Math.min(h, y0 + cellSize); y += 2) {
+              if (y < minY || y > maxY) continue;
+              for (let x = x0; x < Math.min(w, x0 + cellSize); x += 2) {
+                if (x < minX || x > maxX) continue;
+                const p = (y * w + x) * 4;
+                const lum = 0.299 * imgData[p] + 0.587 * imgData[p + 1] + 0.114 * imgData[p + 2];
+                // Tinta escura (ignora pautas azul-claras com lum > 175)
+                if (lum < 145) darkCount++;
+                sampleCount++;
+              }
+            }
+            if (sampleCount > 0 && darkCount / sampleCount > 0.035) {
+              grid[gy * cols + gx] = 1;
+            }
+          }
+        }
+
+        // Dilatacao leve (raio 1 celula) para unir digitos de uma mesma conta
+        const dilated = new Uint8Array(cols * rows);
+        for (let gy = 0; gy < rows; gy++) {
+          for (let gx = 0; gx < cols; gx++) {
+            if (grid[gy * cols + gx] === 1) {
+              for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  const ny = gy + dy, nx = gx + dx;
+                  if (nx >= 0 && nx < cols && ny >= 0 && ny < rows) {
+                    dilated[ny * cols + nx] = 1;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Connected Components (BFS)
+        const visited = new Uint8Array(cols * rows);
+        const rawBoxes = [];
+
+        for (let gy = 0; gy < rows; gy++) {
+          for (let gx = 0; gx < cols; gx++) {
+            const idx = gy * cols + gx;
+            if (dilated[idx] === 1 && visited[idx] === 0) {
+              const queue = [[gx, gy]];
+              visited[idx] = 1;
+              let minGx = gx, maxGx = gx, minGy = gy, maxGy = gy;
+              let areaCells = 0;
+
+              while (queue.length > 0) {
+                const [cx, cy] = queue.shift();
+                areaCells++;
+                if (cx < minGx) minGx = cx;
+                if (cx > maxGx) maxGx = cx;
+                if (cy < minGy) minGy = cy;
+                if (cy > maxGy) maxGy = cy;
+
+                const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                for (const [dx, dy] of dirs) {
+                  const nx = cx + dx, ny = cy + dy;
+                  if (nx >= 0 && nx < cols && ny >= 0 && ny < rows) {
+                    const nIdx = ny * cols + nx;
+                    if (dilated[nIdx] === 1 && visited[nIdx] === 0) {
+                      visited[nIdx] = 1;
+                      queue.push([nx, ny]);
+                    }
+                  }
+                }
+              }
+
+              if (areaCells >= 8) {
+                const pad = 10;
+                const bx = Math.max(0, minGx * cellSize - pad);
+                const by = Math.max(0, minGy * cellSize - pad);
+                const bw = Math.min(w - bx, (maxGx - minGx + 1) * cellSize + pad * 2);
+                const bh = Math.min(h - by, (maxGy - minGy + 1) * cellSize + pad * 2);
+                rawBoxes.push({ x: bx, y: by, w: bw, h: bh });
+              }
+            }
+          }
+        }
+
+        // Ordena da esquerda para direita, de cima para baixo
+        rawBoxes.sort((a, b) => (Math.abs(a.y - b.y) > 80 ? a.y - b.y : a.x - b.x));
+        return rawBoxes.slice(0, 6).map((b, i) => ({
+          ...b,
+          label: `Bloco #${i + 1}`
+        }));
+      }
+
+      function renderDetectedBlocksButtons() {
+        const container = document.getElementById('detected-blocks-list');
+        if (appState.detectedBlocks.length === 0) {
+          container.innerHTML = '<span class="text-[11px] text-slate-400">Nenhum bloco isolado automaticamente. Use Q1-Q4 ou arraste no preview.</span>';
+          return;
+        }
+        container.innerHTML = appState.detectedBlocks.map((b, idx) => {
+          const isSel = appState.roi && appState.roi.label === b.label;
+          return `<button type="button" data-block-idx="${idx}" class="px-2.5 py-1 rounded border text-xs transition ${
+            isSel
+              ? 'bg-emerald-700 text-white border-emerald-700 font-semibold'
+              : 'bg-white dark:bg-[#0d1117] border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }">${b.label}</button>`;
+        }).join('');
+
+        container.querySelectorAll('[data-block-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const b = appState.detectedBlocks[Number(btn.getAttribute('data-block-idx'))];
+            appState.roi = { x: b.x, y: b.y, w: b.w, h: b.h, label: b.label };
+            renderDetectedBlocksButtons();
+            drawRoiCanvas();
+          });
+        });
+      }
+
+      function selectPresetQuadrant(quad) {
+        if (!appState.loadedImage) {
+          showToast('info', '[INFO] Carregue ou gere uma folha antes de selecionar um quadrante.');
+          return;
+        }
+        const w = appState.loadedImage.width;
+        const h = appState.loadedImage.height;
+        const halfW = Math.round(w / 2);
+        const halfH = Math.round(h / 2);
+
+        if (quad === 'Q1') appState.roi = { x: 16, y: 16, w: halfW - 24, h: halfH - 24, label: 'Q1' };
+        else if (quad === 'Q2') appState.roi = { x: halfW + 8, y: 16, w: halfW - 24, h: halfH - 24, label: 'Q2' };
+        else if (quad === 'Q3') appState.roi = { x: 16, y: halfH + 8, w: halfW - 24, h: halfH - 24, label: 'Q3' };
+        else if (quad === 'Q4') appState.roi = { x: halfW + 8, y: halfH + 8, w: halfW - 24, h: halfH - 24, label: 'Q4' };
+        else appState.roi = { x: 0, y: 0, w, h, label: 'FOLHA_INTEIRA' };
+
+        renderDetectedBlocksButtons();
+        drawRoiCanvas();
+      }
+
+      function drawRoiCanvas() {
+        const canvas = document.getElementById('roi-canvas');
+        if (!appState.loadedImage) return;
+        const w = appState.loadedImage.width;
+        const h = appState.loadedImage.height;
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+
+        ctx.drawImage(appState.loadedImage, 0, 0);
+
+        // Desenha blocos detectados (clicaveis)
+        appState.detectedBlocks.forEach(b => {
+          ctx.save();
+          ctx.strokeStyle = '#0ea5e9';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#0369a1';
+          ctx.fillRect(b.x, Math.max(0, b.y - 20), 78, 20);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 12px "Fira Code", monospace';
+          ctx.fillText(b.label, b.x + 6, Math.max(14, b.y - 6));
+          ctx.restore();
+        });
+
+        // Desenha ROI selecionado com mascara escura fora da selecao
+        if (appState.roi) {
+          const r = appState.roi;
+          ctx.save();
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+          ctx.fillRect(0, 0, w, r.y);
+          ctx.fillRect(0, r.y + r.h, w, h - (r.y + r.h));
+          ctx.fillRect(0, r.y, r.x, r.h);
+          ctx.fillRect(r.x + r.w, r.y, w - (r.x + r.w), r.h);
+
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(r.x, r.y, r.w, r.h);
+
+          ctx.fillStyle = '#047857';
+          ctx.fillRect(r.x, r.y, Math.max(110, r.label.length * 9 + 24), 22);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 12px "Fira Code", monospace';
+          ctx.fillText(`ROI: ${r.label}`, r.x + 6, r.y + 15);
+          ctx.restore();
+
+          document.getElementById('roi-selected-badge').textContent = r.label;
+          document.getElementById('roi-coords-label').textContent = `x=${Math.round(r.x)}, y=${Math.round(r.y)}, w=${Math.round(r.w)}, h=${Math.round(r.h)}`;
+        }
+      }
+
+      /**
+       * Desenha uma folha de caderno realista com 2 calculos manuscritos (Q1 e Q2),
+       * linhas pautadas e marcadores fiduciais, gerando um PNG real.
+       */
+      function generateSimulatedNotebookSheet() {
+        const q = appState.activeQuestion || QUESTIONS[0];
+        const tree = appState.activeTree || generateExpectedChaveTree(q);
+
+        const c = document.createElement('canvas');
+        c.width = 900;
+        c.height = 600;
+        const ctx = c.getContext('2d');
+
+        // Papel de caderno
+        ctx.fillStyle = '#faf9f5';
+        ctx.fillRect(0, 0, 900, 600);
+
+        // Linhas pautadas horizontais
+        ctx.strokeStyle = '#cfe0f5';
+        ctx.lineWidth = 1;
+        for (let y = 44; y < 580; y += 26) {
+          ctx.beginPath();
+          ctx.moveTo(26, y);
+          ctx.lineTo(874, y);
+          ctx.stroke();
+        }
+
+        // Margem lateral sutil
+        ctx.strokeStyle = '#f2c8c8';
+        ctx.beginPath();
+        ctx.moveTo(56, 20);
+        ctx.lineTo(56, 580);
+        ctx.stroke();
+
+        // Divisoria sutil de quadrantes
+        ctx.strokeStyle = '#dbe4ee';
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(450, 26);
+        ctx.lineTo(450, 574);
+        ctx.moveTo(26, 310);
+        ctx.lineTo(874, 310);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Marcadores fiduciais (+) nos 4 cantos
+        ctx.fillStyle = '#1e293b';
+        ctx.font = 'bold 20px monospace';
+        ctx.fillText('+', 10, 24);
+        ctx.fillText('+', 876, 24);
+        ctx.fillText('+', 10, 592);
+        ctx.fillText('+', 876, 592);
+
+        // Helper de escrita com leve variacao manuscrita
+        const drawHandLine = (x1, y1, x2, y2) => {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          const midX = (x1 + x2) / 2 + (Math.random() - 0.5) * 2.2;
+          const midY = (y1 + y2) / 2 + (Math.random() - 0.5) * 2.2;
+          ctx.quadraticCurveTo(midX, midY, x2, y2);
+          ctx.stroke();
+        };
+
+        const drawHandText = (text, x, y, size = 24) => {
+          ctx.save();
+          ctx.fillStyle = '#141e30';
+          ctx.font = `italic 600 ${size}px "Fira Code", Consolas, monospace`;
+          let cursorX = x;
+          for (const ch of String(text)) {
+            const jx = (Math.random() - 0.5) * 1.6;
+            const jy = (Math.random() - 0.5) * 2.0;
+            ctx.save();
+            ctx.translate(cursorX + jx, y + jy);
+            ctx.rotate((Math.random() - 0.5) * 0.05);
+            ctx.fillText(ch, 0, 0);
+            ctx.restore();
+            cursorX += size * 0.62;
+          }
+          ctx.restore();
+        };
+
+        const drawChaveCalc = (ox, oy, label, calcTree) => {
+          // Etiqueta pequena do quadrante
+          drawHandText(label, ox, oy - 12, 14);
+
+          const leftColX = ox + 10;
+          const maxLeftChars = Math.max(...calcTree.leftLines.map(l => l.length));
+          const chaveX = leftColX + Math.max(96, maxLeftChars * 15 + 16);
+          const topY = oy + 26;
+
+          // Linhas da esquerda (dividendo + cascata)
+          calcTree.leftLines.slice(0, 7).forEach((line, i) => {
+            const ly = topY + i * 26;
+            if (/^[\s-]+$/.test(line)) {
+              const trimStart = line.search(/-/);
+              const trimEnd = line.lastIndexOf('-') + 1;
+              ctx.strokeStyle = '#141e30';
+              ctx.lineWidth = 2.2;
+              drawHandLine(leftColX + trimStart * 14, ly - 8, leftColX + trimEnd * 14 + 8, ly - 8);
+            } else {
+              drawHandText(line, leftColX, ly, 22);
+            }
+          });
+
+          // Chave em L
+          ctx.strokeStyle = '#141e30';
+          ctx.lineWidth = 3;
+          drawHandLine(chaveX, topY - 22, chaveX, topY + 12);
+          drawHandLine(chaveX, topY + 12, chaveX + 108, topY + 12);
+
+          // Divisor e Quociente
+          drawHandText(calcTree.normDivisor, chaveX + 12, topY + 2, 22);
+          drawHandText(calcTree.expectedQuotient, chaveX + 12, topY + 38, 22);
+        };
+
+        // Q1: Exercicio atual
+        drawChaveCalc(82, 74, `[Q1] ${q.id}`, tree);
+
+        // Q2: Segundo calculo independente na mesma folha (para demonstrar ROI)
+        const distractionTree = generateExpectedChaveTree({
+          id: 'EXTRA',
+          dividend: '96',
+          divisor: '3',
+          mode: 'euclidean'
+        });
+        drawChaveCalc(492, 74, '[Q2] EXTRA', distractionTree);
+
+        c.toBlob(blob => {
+          if (blob) {
+            handleIncomingBlob(blob, `folha_simulada_${q.id}.png`);
+            showToast('ok', `[OK] Folha simulada gerada com 2 calculos (Q1: ${q.id} e Q2: 96 : 3). Selecione o bloco ou quadrante desejado.`);
+          }
+        }, 'image/png');
+      }
+
+      // =========================================================================
+      // 8. ETAPA 03: EXECUCAO DO WEB WORKER REAL + ANIMACOES SVG DE FORMULAS
+      // =========================================================================
+      function renderWorkerStageSvg(stage) {
+        const container = document.getElementById('worker-svg-stage');
+        const tag = document.getElementById('svg-stage-tag');
+        const caption = document.getElementById('svg-stage-caption');
+
+        if (stage === 'CDR') {
+          tag.textContent = '[CDR] SANITIZACAO_BINARIA';
+          caption.textContent = 'Filtrando matriz binaria 0/1 e eliminando metadados';
+          container.innerHTML = `
+            <svg viewBox="0 0 260 150" class="w-full h-full max-w-[280px]">
+              <rect x="10" y="10" width="240" height="130" rx="4" fill="none" stroke="currentColor" stroke-opacity="0.25" />
+              <g font-family="Fira Code, monospace" font-size="11" fill="currentColor" fill-opacity="0.65">
+                <text x="24" y="34">1 0 1 1 0 0 1 0 1 1 0 1</text>
+                <text x="24" y="56">0 1 0 0 1 1 0 1 0 0 1 0</text>
+                <text x="24" y="78" fill="#0284c7" font-weight="700">89 50 4E 47 :: PNG_OK</text>
+                <text x="24" y="100">1 1 0 1 0 1 1 0 0 1 0 1</text>
+                <text x="24" y="122">0 0 1 0 1 0 0 1 1 0 1 1</text>
+              </g>
+              <line x1="14" y1="18" x2="246" y2="18" stroke="#10b981" stroke-width="2" class="anim-scan" />
+            </svg>
+          `;
+        } else if (stage === 'CV' || stage === 'ROI') {
+          tag.textContent = stage === 'CV' ? '[CV] OTSU_BINARIZACAO' : '[ROI] PERSPECTIVA_E_PAUTAS';
+          caption.textContent = stage === 'CV'
+            ? 'Alinhando malha de 4 vertices e calculando limiar Otsu'
+            : 'Recortando quadrante ROI e filtrando linhas pautadas';
+          container.innerHTML = `
+            <svg viewBox="0 0 260 150" class="w-full h-full max-w-[280px]">
+              <polygon points="36,24 224,18 242,132 18,126" fill="none" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="4 3" class="anim-persp" />
+              <rect x="44" y="26" width="172" height="98" fill="rgba(14,165,233,0.08)" stroke="#10b981" stroke-width="2" />
+              <line x1="130" y1="26" x2="130" y2="124" stroke="#10b981" stroke-opacity="0.4" stroke-dasharray="3 3" />
+              <line x1="44" y1="75" x2="216" y2="75" stroke="#10b981" stroke-opacity="0.4" stroke-dasharray="3 3" />
+              <circle cx="44" cy="26" r="4" fill="#10b981" class="anim-pulse-node" />
+              <circle cx="216" cy="26" r="4" fill="#10b981" class="anim-pulse-node" />
+              <circle cx="44" cy="124" r="4" fill="#10b981" class="anim-pulse-node" />
+              <circle cx="216" cy="124" r="4" fill="#10b981" class="anim-pulse-node" />
+              <text x="54" y="45" font-family="Fira Code, monospace" font-size="10" fill="currentColor">ROI (x0,y0,w,h)</text>
+            </svg>
+          `;
+        } else if (stage === 'VEC') {
+          tag.textContent = '[VEC] CONTORNOS_RDP_E_WIPE';
+          caption.textContent = 'Convertendo tinta em polilinhas SVG e zerando bitmap na RAM';
+          container.innerHTML = `
+            <svg viewBox="0 0 260 150" class="w-full h-full max-w-[280px]">
+              <text x="48" y="54" font-family="Fira Code, monospace" font-size="22" font-weight="700" fill="currentColor">4120</text>
+              <path d="M 134 26 L 134 66 L 222 66" fill="none" stroke="#0284c7" stroke-width="3.2" stroke-linecap="square" class="anim-draw-l" />
+              <text x="148" y="54" font-family="Fira Code, monospace" font-size="22" font-weight="700" fill="currentColor">4</text>
+              <text x="148" y="96" font-family="Fira Code, monospace" font-size="20" font-weight="700" fill="#10b981">1030</text>
+              <circle cx="134" cy="26" r="3.5" fill="#f59e0b" class="anim-pulse-node" />
+              <circle cx="134" cy="66" r="3.5" fill="#f59e0b" class="anim-pulse-node" />
+              <circle cx="222" cy="66" r="3.5" fill="#f59e0b" class="anim-pulse-node" />
+              <text x="42" y="132" font-family="Fira Code, monospace" font-size="10" fill="#10b981">buffer.fill(0) :: RAM_WIPED</text>
+            </svg>
+          `;
+        } else {
+          tag.textContent = stage === 'OCR' ? '[OCR] SETORES_DA_CHAVE' : '[EVAL] INVARIANTE_EUCLIDIANO';
+          caption.textContent = 'Validando relacao fundamental da divisao D = d * q + r';
+          container.innerHTML = `
+            <svg viewBox="0 0 260 150" class="w-full h-full max-w-[280px]">
+              <rect x="16" y="20" width="228" height="110" rx="6" fill="none" stroke="currentColor" stroke-opacity="0.25" />
+              <text x="130" y="66" text-anchor="middle" font-family="Fira Code, monospace" font-size="20" font-weight="700" fill="currentColor">
+                <tspan fill="#0284c7">D</tspan> = <tspan fill="#8b5cf6">d</tspan> * <tspan fill="#10b981">q</tspan> + <tspan fill="#f59e0b">r</tspan>
+              </text>
+              <text x="130" y="102" text-anchor="middle" font-family="Fira Code, monospace" font-size="14" fill="currentColor" fill-opacity="0.85">
+                0 &lt;= r &lt; d
+              </text>
+              <rect x="206" y="88" width="8" height="16" fill="#10b981" class="anim-pulse-node" />
+            </svg>
+          `;
+        }
+      }
+
+      function appendWorkerLog(line) {
+        const term = document.getElementById('worker-terminal');
+        const ts = new Date().toTimeString().slice(0, 8);
+        const div = document.createElement('div');
+        let colorClass = 'text-slate-300';
+        if (line.includes('[SEC]')) colorClass = 'text-emerald-400 font-semibold';
+        else if (line.includes('[ERR]')) colorClass = 'text-rose-400 font-semibold';
+        else if (line.includes('[EVAL]')) colorClass = 'text-sky-400 font-semibold';
+        div.className = colorClass;
+        div.textContent = `[${ts}] ${line}`;
+        term.appendChild(div);
+        term.scrollTop = term.scrollHeight;
+      }
+
+      function highlightMilestone(stage) {
+        const order = ['CDR', 'CV', 'ROI', 'VEC', 'OCR', 'EVAL'];
+        const currentIdx = order.indexOf(stage);
+        document.querySelectorAll('#worker-milestones [data-ms]').forEach(el => {
+          const ms = el.getAttribute('data-ms');
+          const idx = order.indexOf(ms);
+          if (idx < currentIdx) {
+            el.className = 'p-2 rounded border border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-semibold';
+          } else if (idx === currentIdx) {
+            el.className = 'p-2 rounded border border-sky-500 bg-sky-500/15 text-sky-900 dark:text-sky-300 font-bold';
+          } else {
+            el.className = 'p-2 rounded border border-slate-200 dark:border-slate-700 text-slate-500';
+          }
+        });
+      }
+
+      function runSecureWorkerPipeline() {
+        if (!appState.loadedImage || !appState.loadedRawBytes || !appState.roi) return;
+
+        // Extrai ImageData apenas do ROI selecionado
+        const r = appState.roi;
+        const rx = Math.max(0, Math.round(r.x));
+        const ry = Math.max(0, Math.round(r.y));
+        const rw = Math.max(24, Math.min(appState.loadedImage.width - rx, Math.round(r.w)));
+        const rh = Math.max(24, Math.min(appState.loadedImage.height - ry, Math.round(r.h)));
+
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = rw;
+        cropCanvas.height = rh;
+        const cctx = cropCanvas.getContext('2d', { willReadFrequently: true });
+        cctx.drawImage(appState.loadedImage, rx, ry, rw, rh, 0, 0, rw, rh);
+        const roiImageData = cctx.getImageData(0, 0, rw, rh);
+
+        // Copia dos bytes originais para transferir ao Worker
+        const rawCopy = appState.loadedRawBytes.slice().buffer;
+        const rgbaCopy = roiImageData.data.slice().buffer;
+        const quadrantLabel = r.label;
+
+        // Descarta imediatamente referencias da imagem na main thread (Zero-Retention)
+        roiImageData.data.fill(0);
+        appState.loadedRawBytes.fill(0);
+        appState.loadedRawBytes = null;
+        appState.loadedImage = null;
+
+        // Prepara UI Etapa 03
+        document.getElementById('worker-terminal').innerHTML = '';
+        document.getElementById('worker-progress-bar').style.width = '0%';
+        document.getElementById('worker-pct').textContent = '0%';
+        document.getElementById('worker-status-pill').textContent = '[RUNNING]';
+        renderWorkerStageSvg('CDR');
+        goToStage(3);
+
+        // Instancia Web Worker real via Blob URL
+        const workerSource = document.getElementById('vision-worker-source').textContent;
+        const workerBlob = new Blob([workerSource], { type: 'application/javascript' });
+        const workerUrl = URL.createObjectURL(workerBlob);
+        const worker = new Worker(workerUrl);
+
+        worker.onmessage = function (ev) {
+          const msg = ev.data;
+          if (msg.type === 'progress') {
+            document.getElementById('worker-progress-bar').style.width = msg.percent + '%';
+            document.getElementById('worker-pct').textContent = msg.percent + '%';
+            highlightMilestone(msg.stage);
+            renderWorkerStageSvg(msg.stage);
+            if (msg.log) appendWorkerLog(msg.log);
+          } else if (msg.type === 'log') {
+            appendWorkerLog(msg.log);
+          } else if (msg.type === 'error') {
+            appendWorkerLog(msg.log);
+            document.getElementById('worker-status-pill').textContent = '[ABORTED]';
+            worker.terminate();
+            URL.revokeObjectURL(workerUrl);
+            showToast('sec', msg.log);
+          } else if (msg.type === 'done') {
+            document.getElementById('worker-status-pill').textContent = '[OK]';
+            worker.terminate();
+            URL.revokeObjectURL(workerUrl);
+
+            appState.vectorArtifact = {
+              ...msg.payload,
+              quadrantLabel
+            };
+            prepareCalibrationStage();
+            goToStage(4);
+          }
+        };
+
+        worker.onerror = function (err) {
+          appendWorkerLog('[ERR] Excecao no Web Worker: ' + err.message);
+          worker.terminate();
+          URL.revokeObjectURL(workerUrl);
+        };
+
+        // Transferable ArrayBuffers (zero-copy + detacha buffer da main thread)
+        worker.postMessage(
+          {
+            rawBytesBuffer: rawCopy,
+            rgbaBuffer: rgbaCopy,
+            width: rw,
+            height: rh,
+            quadrantLabel
+          },
+          [rawCopy, rgbaCopy]
+        );
+      }
+
+      // =========================================================================
+      // 9. ETAPA 04: CALIBRAGEM VETORIAL + CONTRATO ESTRITO ANTI-INJECTION
+      // =========================================================================
+      function buildSafeVectorSvg(artifact, showOverlays) {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', `0 0 ${artifact.width} ${artifact.height}`);
+        svg.setAttribute('class', 'w-full h-auto max-h-[340px] block');
+
+        if (showOverlays && artifact.sectors) {
+          const { splitX, splitY } = artifact.sectors;
+          const overlays = [
+            { x: 0, y: 0, w: splitX, h: splitY, fill: 'rgba(14,165,233,0.10)', stroke: '#0284c7', label: 'DIVIDENDO' },
+            { x: splitX, y: 0, w: artifact.width - splitX, h: splitY, fill: 'rgba(139,92,246,0.10)', stroke: '#7c3aed', label: 'DIVISOR' },
+            { x: splitX, y: splitY, w: artifact.width - splitX, h: artifact.height - splitY, fill: 'rgba(16,185,129,0.10)', stroke: '#059669', label: 'QUOCIENTE' },
+            { x: 0, y: splitY, w: splitX, h: artifact.height - splitY, fill: 'rgba(245,158,11,0.10)', stroke: '#d97706', label: 'CASCATA' }
+          ];
+          overlays.forEach(o => {
+            const rect = document.createElementNS(ns, 'rect');
+            rect.setAttribute('x', String(o.x));
+            rect.setAttribute('y', String(o.y));
+            rect.setAttribute('width', String(Math.max(0, o.w)));
+            rect.setAttribute('height', String(Math.max(0, o.h)));
+            rect.setAttribute('fill', o.fill);
+            rect.setAttribute('stroke', o.stroke);
+            rect.setAttribute('stroke-width', '1');
+            rect.setAttribute('stroke-dasharray', '4 3');
+            svg.appendChild(rect);
+
+            const txt = document.createElementNS(ns, 'text');
+            txt.setAttribute('x', String(o.x + 6));
+            txt.setAttribute('y', String(o.y + 14));
+            txt.setAttribute('fill', o.stroke);
+            txt.setAttribute('font-size', '10');
+            txt.setAttribute('font-family', 'Fira Code, monospace');
+            txt.setAttribute('font-weight', '700');
+            txt.textContent = o.label;
+            svg.appendChild(txt);
+          });
+        }
+
+        // Renderiza exclusivamente polilinhas numericas puras [[x, y], ...]
+        const g = document.createElementNS(ns, 'g');
+        g.setAttribute('fill', 'none');
+        g.setAttribute('stroke', 'currentColor');
+        g.setAttribute('stroke-width', '2');
+        g.setAttribute('stroke-linecap', 'round');
+        g.setAttribute('stroke-linejoin', 'round');
+
+        artifact.polylines.forEach(pl => {
+          if (!Array.isArray(pl) || pl.length < 2) return;
+          const poly = document.createElementNS(ns, 'polyline');
+          const pts = pl
+            .filter(pt => Array.isArray(pt) && typeof pt[0] === 'number' && typeof pt[1] === 'number')
+            .map(pt => `${pt[0]},${pt[1]}`)
+            .join(' ');
+          poly.setAttribute('points', pts);
+          g.appendChild(poly);
+        });
+        svg.appendChild(g);
+        return svg;
+      }
+
+      function renderVectorViewer() {
+        const container = document.getElementById('vector-svg-container');
+        container.innerHTML = '';
+        if (!appState.vectorArtifact) return;
+        const showOverlays = document.getElementById('toggle-sector-overlays').checked;
+        const svgEl = buildSafeVectorSvg(appState.vectorArtifact, showOverlays);
+        container.appendChild(svgEl);
+      }
+
+      function triggerStrictContractReject(inputEl) {
+        const secLog = document.getElementById('sec-contract-log');
+        secLog.classList.remove('hidden');
+        secLog.textContent = `[SEC] Conteudo nao-matematico rejeitado pelo contrato estrito (regex ^[0-9,]*$) no campo ${inputEl.id || 'cascata'}.`;
+        inputEl.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/30');
+        setTimeout(() => {
+          inputEl.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/30');
+        }, 900);
+      }
+
+      function bindStrictMathInput(inputEl, onCleanValue) {
+        inputEl.addEventListener('input', () => {
+          const original = inputEl.value;
+          const sanitized = original.replace(/[^0-9,]/g, '');
+          if (original !== sanitized) {
+            inputEl.value = sanitized;
+            triggerStrictContractReject(inputEl);
+          }
+          if (onCleanValue) onCleanValue(sanitized);
+        });
+      }
+
+      function renderCascadeEditor() {
+        const container = document.getElementById('cascade-steps-editor');
+        if (appState.cascadeDraft.length === 0) {
+          container.innerHTML = '<div class="text-[11px] text-slate-400 p-2 border border-dashed border-slate-300 dark:border-slate-700 rounded">Nenhum passo na cascata (ex: calculo mental / sem chave).</div>';
+          return;
+        }
+        container.innerHTML = appState.cascadeDraft.map((st, idx) => `
+          <div class="grid grid-cols-12 gap-1.5 items-center p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0d1117]/70 text-[11px]">
+            <div class="col-span-2 font-bold text-slate-500">P${idx + 1}</div>
+            <div class="col-span-3">
+              <input type="text" data-cfield="partialDividend" data-cidx="${idx}" value="${st.partialDividend}" placeholder="Div.Parc" class="w-full px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] font-mono text-xs" />
+            </div>
+            <div class="col-span-3">
+              <input type="text" data-cfield="subtractedProduct" data-cidx="${idx}" value="${st.subtractedProduct}" placeholder="-Produto" class="w-full px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] font-mono text-xs" />
+            </div>
+            <div class="col-span-3">
+              <input type="text" data-cfield="partialRemainder" data-cidx="${idx}" value="${st.partialRemainder}" placeholder="Resto" class="w-full px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] font-mono text-xs" />
+            </div>
+            <div class="col-span-1 text-right">
+              <button type="button" data-cremove="${idx}" class="text-rose-600 dark:text-rose-400 hover:underline font-bold" title="Remover passo">X</button>
+            </div>
+          </div>
+        `).join('');
+
+        container.querySelectorAll('[data-cfield]').forEach(inp => {
+          const field = inp.getAttribute('data-cfield');
+          const idx = Number(inp.getAttribute('data-cidx'));
+          bindStrictMathInput(inp, cleanVal => {
+            if (appState.cascadeDraft[idx]) appState.cascadeDraft[idx][field] = cleanVal;
+          });
+        });
+
+        container.querySelectorAll('[data-cremove]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.getAttribute('data-cremove'));
+            appState.cascadeDraft.splice(idx, 1);
+            renderCascadeEditor();
+          });
+        });
+      }
+
+      function applyCalibrationSimulation(mode) {
+        const tree = appState.activeTree;
+        if (!tree) return;
+        document.getElementById('sec-contract-log').classList.add('hidden');
+
+        if (mode === 'complete') {
+          document.getElementById('cal-has-chave').checked = true;
+          document.getElementById('cal-dividend').value = tree.normDividend;
+          document.getElementById('cal-divisor').value = tree.normDivisor;
+          document.getElementById('cal-quotient').value = tree.expectedQuotient;
+          document.getElementById('cal-remainder').value = tree.expectedRemainder;
+          appState.cascadeDraft = tree.steps.map(s => ({
+            partialDividend: s.partialDividend,
+            subtractedProduct: s.subtractedProduct,
+            partialRemainder: s.partialRemainder
+          }));
+        } else if (mode === 'approx') {
+          // Metodo curto: tem chave, dividendo, divisor, restos parciais, mas omite subtracoes explicitas
+          document.getElementById('cal-has-chave').checked = true;
+          document.getElementById('cal-dividend').value = tree.normDividend;
+          document.getElementById('cal-divisor').value = tree.normDivisor;
+          document.getElementById('cal-quotient').value = tree.expectedQuotient;
+          document.getElementById('cal-remainder').value = tree.expectedRemainder;
+          appState.cascadeDraft = tree.steps.map(s => ({
+            partialDividend: s.partialDividend,
+            subtractedProduct: '',
+            partialRemainder: s.partialRemainder
+          }));
+        } else if (mode === 'nochave') {
+          // Resultado certo sem armar a chave
+          document.getElementById('cal-has-chave').checked = false;
+          document.getElementById('cal-dividend').value = tree.originalDividend;
+          document.getElementById('cal-divisor').value = tree.originalDivisor;
+          document.getElementById('cal-quotient').value = tree.expectedQuotient;
+          document.getElementById('cal-remainder').value = tree.expectedRemainder;
+          appState.cascadeDraft = [];
+        } else if (mode === 'errstep2') {
+          // Erro proposital no passo 2 (ou passo 1 se houver apenas 1 passo)
+          document.getElementById('cal-has-chave').checked = true;
+          document.getElementById('cal-dividend').value = tree.normDividend;
+          document.getElementById('cal-divisor').value = tree.normDivisor;
+          const targetIdx = tree.steps.length >= 2 ? 1 : 0;
+
+          // Altera o digito final do quociente para provocar divergencia real
+          let wrongQ = tree.expectedQuotient;
+          const lastChar = wrongQ.slice(-1);
+          const tweakedDigit = String((parseInt(lastChar, 10) + 1) % 10);
+          wrongQ = wrongQ.slice(0, -1) + tweakedDigit;
+
+          document.getElementById('cal-quotient').value = wrongQ;
+          document.getElementById('cal-remainder').value = String(parseInt(tree.expectedRemainder, 10) + 1);
+          appState.cascadeDraft = tree.steps.map((s, idx) => {
+            if (idx === targetIdx) {
+              const wrongProd = String(Math.max(0, parseInt(s.subtractedProduct, 10) + parseInt(tree.normDivisor, 10)));
+              const wrongRem = String(parseInt(s.partialRemainder, 10) + 1);
+              return {
+                partialDividend: s.partialDividend,
+                subtractedProduct: wrongProd,
+                partialRemainder: wrongRem
+              };
+            }
+            return {
+              partialDividend: s.partialDividend,
+              subtractedProduct: s.subtractedProduct,
+              partialRemainder: s.partialRemainder
+            };
+          });
+        }
+        renderCascadeEditor();
+      }
+
+      function prepareCalibrationStage() {
+        const art = appState.vectorArtifact;
+        const q = appState.activeQuestion;
+        if (!art || !q) return;
+
+        document.getElementById('s4-wipe-stats').textContent =
+          `Bytes zerados: ${art.wipedBytesCount.toLocaleString('pt-BR')} B | Polilinhas: ${art.polylines.length} (${art.rdpVertices} vertices)`;
+        document.getElementById('s4-qexpr').textContent = `${q.id} :: ${q.dividend} : ${q.divisor}`;
+        document.getElementById('s4-sector-telemetry').textContent =
+          `Tracos por setor -> Dividendo: ${art.sectors.counts.dividend} | Divisor: ${art.sectors.counts.divisor} | Quociente: ${art.sectors.counts.quotient} | Cascata: ${art.sectors.counts.cascade}`;
+
+        document.getElementById('sec-contract-log').classList.add('hidden');
+        renderVectorViewer();
+
+        // Pre-popula com geometria detectada e campos limpos para edicao ou simulacao rapida
+        document.getElementById('cal-has-chave').checked = true;
+        document.getElementById('cal-dividend').value = appState.activeTree.normDividend;
+        document.getElementById('cal-divisor').value = appState.activeTree.normDivisor;
+        document.getElementById('cal-quotient').value = '';
+        document.getElementById('cal-remainder').value = '';
+        appState.cascadeDraft = appState.activeTree.steps.map(s => ({
+          partialDividend: s.partialDividend,
+          subtractedProduct: '',
+          partialRemainder: ''
+        }));
+        renderCascadeEditor();
+      }
+
+      // =========================================================================
+      // 10. ETAPA 05: DIAGNOSTICO DETERMINISTICO E PERSISTENCIA NA SESSAO
+      // =========================================================================
+      function runDeterministicEvaluation() {
+        const q = appState.activeQuestion;
+        const tree = appState.activeTree;
+        const art = appState.vectorArtifact;
+        if (!q || !tree || !art) return;
+
+        const extracted = {
+          hasChaveGeometry: document.getElementById('cal-has-chave').checked,
+          dividend: document.getElementById('cal-dividend').value.trim(),
+          divisor: document.getElementById('cal-divisor').value.trim(),
+          quotient: document.getElementById('cal-quotient').value.trim(),
+          finalRemainder: document.getElementById('cal-remainder').value.trim(),
+          cascadeSteps: appState.cascadeDraft.map(s => ({
+            partialDividend: s.partialDividend.trim(),
+            subtractedProduct: s.subtractedProduct.trim(),
+            partialRemainder: s.partialRemainder.trim()
+          }))
+        };
+
+        const diag = evaluateChaveAttempt(tree, extracted);
+        appState.lastDiagnostic = { diag, extracted };
+
+        // Persiste na sessao localStorage (apenas JSON matematico + polilinhas leves, zero imagem)
+        const compactPolylines = art.polylines.slice(0, 90);
+        const record = {
+          attemptId: generateUuid(),
+          sessionToken: session.sessionToken,
+          questionId: q.id,
+          status: diag.status,
+          structuralSimilarity: diag.structuralSimilarity,
+          divergenceStep: diag.divergenceStep,
+          feedbackCode: diag.feedbackCode,
+          quadrantSelected: art.quadrantLabel,
+          extractedMath: extracted,
+          vectorPaths: compactPolylines,
+          createdAt: new Date().toISOString()
+        };
+        session.attempts.push(record);
+        saveSession(session);
+        updateHeader();
+
+        renderDiagnosticStage(q, tree, art, extracted, diag);
+        goToStage(5);
+      }
+
+      function renderDiagnosticStage(q, tree, art, extracted, diag) {
+        const banner = document.getElementById('diag-banner');
+        const badge = document.getElementById('diag-status-badge');
+
+        banner.className = 'rounded-lg border p-5';
+        if (diag.status === 'CHAVE_COMPLETA') {
+          banner.classList.add('border-emerald-400', 'dark:border-emerald-700', 'bg-emerald-50', 'dark:bg-emerald-950/40', 'text-emerald-950', 'dark:text-emerald-200');
+          badge.className = 'px-2 py-0.5 rounded font-bold bg-emerald-700 text-white';
+          badge.textContent = '[OK] CHAVE_COMPLETA';
+        } else if (diag.status === 'APROXIMACAO_METODO') {
+          banner.classList.add('border-amber-400', 'dark:border-amber-700', 'bg-amber-50', 'dark:bg-amber-950/40', 'text-amber-950', 'dark:text-amber-200');
+          badge.className = 'px-2 py-0.5 rounded font-bold bg-amber-600 text-white';
+          badge.textContent = '[WARN] APROXIMACAO_METODO';
+        } else if (diag.status === 'RESULTADO_SEM_CHAVE') {
+          banner.classList.add('border-orange-400', 'dark:border-orange-700', 'bg-orange-50', 'dark:bg-orange-950/40', 'text-orange-950', 'dark:text-orange-200');
+          badge.className = 'px-2 py-0.5 rounded font-bold bg-orange-600 text-white';
+          badge.textContent = '[WARN] RESULTADO_SEM_CHAVE';
+        } else {
+          banner.classList.add('border-rose-400', 'dark:border-rose-700', 'bg-rose-50', 'dark:bg-rose-950/40', 'text-rose-950', 'dark:text-rose-200');
+          badge.className = 'px-2 py-0.5 rounded font-bold bg-rose-700 text-white';
+          badge.textContent = '[ERR] ERRO_NO_ALGORITMO';
+        }
+
+        document.getElementById('diag-qcode').textContent = `${q.id} (${q.dividend} : ${q.divisor})`;
+        document.getElementById('diag-title').textContent = diag.title;
+        document.getElementById('diag-guidance').textContent = diag.guidance;
+        document.getElementById('diag-metric-res').textContent = diag.resultExact ? '[EXATO]' : '[INCORRETO]';
+        document.getElementById('diag-metric-sim').textContent = diag.structuralSimilarity.toFixed(3);
+        document.getElementById('diag-metric-div').textContent = diag.divergenceStep ? `PASSO ${diag.divergenceStep}` : 'NENHUMA';
+
+        // Gabarito Oficial na Chave Brasileira
+        document.getElementById('diag-proof-tag').textContent = `Prova: ${tree.proof}`;
+        const normNoteEl = document.getElementById('diag-norm-note');
+        if (tree.normalizationNote) {
+          normNoteEl.textContent = tree.normalizationNote;
+          normNoteEl.classList.remove('hidden');
+        } else {
+          normNoteEl.classList.add('hidden');
+        }
+
+        document.getElementById('diag-official-chave').innerHTML = `
+          <pre class="chave-left">${tree.leftLines.join('\n')}</pre>
+          <div class="chave-right">
+            <div class="chave-divisor">${tree.normDivisor}</div>
+            <div class="chave-quociente text-emerald-700 dark:text-emerald-400">${tree.expectedQuotient}</div>
+          </div>
+        `;
+
+        document.getElementById('diag-expected-steps').innerHTML = tree.steps.map(st => `
+          <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0d1117]/70">
+            <span class="font-bold text-slate-500">Passo ${st.stepIndex}</span>
+            <span>${st.partialDividend} - ${st.subtractedProduct} = <strong>${st.partialRemainder}</strong></span>
+            <span class="text-[11px] text-sky-800 dark:text-sky-400">q=${st.quotientDigit}${st.isIntercalatedZero ? ' [ZERO_INTERCALADO]' : ''}${st.isDecimalStep ? ' [DEC]' : ''}</span>
+          </div>
+        `).join('');
+
+        // Auditoria da Tentativa
+        document.getElementById('diag-quadrant-tag').textContent = `ROI: ${art.quadrantLabel}`;
+        document.getElementById('diag-similarity-breakdown').innerHTML = `
+          <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Geometria Chave (0.25): <strong>${diag.breakdown.sGeometry.toFixed(3)}</strong></div>
+          <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Armacao D/d (0.15): <strong>${diag.breakdown.sSetup.toFixed(3)}</strong></div>
+          <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Cascata Restos (0.35): <strong>${diag.breakdown.sCascade.toFixed(3)}</strong></div>
+          <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Subtracoes Expl. (0.25): <strong>${diag.breakdown.sExplicitSub.toFixed(3)}</strong></div>
+        `;
+
+        document.getElementById('diag-step-diff').innerHTML = diag.stepDiffs.map(d => {
+          let tag = '[OK]';
+          let cls = 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30';
+          if (d.state === 'WARN') {
+            tag = '[WARN]';
+            cls = 'border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30';
+          } else if (d.state === 'ERR' || d.state === 'MISSING') {
+            tag = '[ERR]';
+            cls = 'border-rose-300 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/30';
+          }
+          return `
+            <div class="p-2 rounded border ${cls}">
+              <div class="flex items-center justify-between font-semibold">
+                <span>${tag} Passo ${d.stepIndex}</span>
+                <span class="text-[11px]">Lido: ${d.got ? `${d.got.partialDividend || '--'} - ${d.got.subtractedProduct || '(omitido)'} = ${d.got.partialRemainder || '--'}` : '(ausente)'}</span>
+              </div>
+              <div class="text-[11px] opacity-85 mt-0.5">${d.note}</div>
+            </div>
+          `;
+        }).join('');
+
+        // Miniatura SVG segura
+        const thumb = document.getElementById('diag-vector-thumb');
+        thumb.innerHTML = '';
+        const svgThumb = buildSafeVectorSvg(art, false);
+        svgThumb.setAttribute('class', 'max-h-32 w-auto');
+        thumb.appendChild(svgThumb);
+      }
+
+      function exportSessionJson() {
+        const blob = new Blob([JSON.stringify(session, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `chave_lab_session_${session.sessionToken.slice(0, 8)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('ok', '[OK] Arquivo JSON da sessao exportado com sucesso.');
+      }
+
+      // =========================================================================
+      // 11. EVENTOS GLOBAIS E INICIALIZACAO
+      // =========================================================================
+      function initTheme() {
+        try {
+          const saved = localStorage.getItem(THEME_STORAGE_KEY);
+          if (saved === 'dark') document.documentElement.classList.add('dark');
+        } catch (err) {}
+        const syncLabel = () => {
+          const isDark = document.documentElement.classList.contains('dark');
+          document.getElementById('theme-label').textContent = isDark ? 'PAPEL_LIGHT' : 'CONSOLA_DARK';
+        };
+        syncLabel();
+        document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          try { localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light'); } catch (err) {}
+          syncLabel();
+        });
+      }
+
+      function initEvents() {
+        document.getElementById('global-toast-close').addEventListener('click', hideToast);
+        document.getElementById('btn-print-molde').addEventListener('click', () => window.print());
+        document.getElementById('btn-export-session-top').addEventListener('click', exportSessionJson);
+        document.getElementById('btn-export-session-bottom').addEventListener('click', exportSessionJson);
+
+        // Modal limpar sessao
+        const modal = document.getElementById('clear-modal');
+        document.getElementById('btn-clear-session-open').addEventListener('click', () => {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        });
+        document.getElementById('btn-clear-cancel').addEventListener('click', () => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+        });
+        document.getElementById('btn-clear-confirm').addEventListener('click', () => {
+          session = {
+            schemaVersion: 1,
+            sessionToken: generateUuid(),
+            createdAt: new Date().toISOString(),
+            attempts: []
+          };
+          saveSession(session);
+          updateHeader();
+          renderCatalog();
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          showToast('ok', '[OK] Sessao local reiniciada com novo session_token.');
+        });
+
+        // Navegacao entre etapas via data-goto-stage
+        document.querySelectorAll('[data-goto-stage]').forEach(btn => {
+          btn.addEventListener('click', () => goToStage(Number(btn.getAttribute('data-goto-stage'))));
+        });
+
+        // Etapa 02: Dropzone + Input + Folha Simulada + Quadrantes
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('file-input');
+        const cameraPanel = document.getElementById('camera-panel');
+        const cameraVideo = document.getElementById('camera-video');
+        const cameraCanvas = document.getElementById('camera-capture-canvas');
+        let cameraStream = null;
+
+        const stopCamera = () => {
+          if (cameraStream) {
+            cameraStream.getTracks().forEach(t => t.stop());
+            cameraStream = null;
+          }
+          cameraVideo.srcObject = null;
+          cameraPanel.classList.add('hidden');
+        };
+
+        const startCamera = async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showToast('warn', '[CAM] Câmera indisponível neste navegador/dispositivo. Use "Escolher arquivo" para carregar a foto.');
+            return;
+          }
+          try {
+            cameraStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+              audio: false
+            });
+            cameraVideo.srcObject = cameraStream;
+            cameraPanel.classList.remove('hidden');
+            showToast('ok', '[CAM] Câmera ativa. Enquadre a página do caderno e clique em "Capturar foto".');
+          } catch (err) {
+            const name = err && err.name ? err.name : 'erro';
+            showToast('err', `[CAM] Não foi possível acessar a câmera (${name}). Verifique a permissão do navegador ou use "Escolher arquivo".`);
+          }
+        };
+
+        const captureFromCamera = () => {
+          if (!cameraStream || !cameraVideo.videoWidth) {
+            showToast('warn', '[CAM] A câmera ainda não está pronta.');
+            return;
+          }
+          cameraCanvas.width = cameraVideo.videoWidth;
+          cameraCanvas.height = cameraVideo.videoHeight;
+          const ctx = cameraCanvas.getContext('2d');
+          ctx.drawImage(cameraVideo, 0, 0, cameraCanvas.width, cameraCanvas.height);
+          cameraCanvas.toBlob(async (blob) => {
+            if (!blob) { showToast('err', '[CAM] Falha ao capturar a imagem da câmera.'); return; }
+            await handleIncomingBlob(blob, `camera_${Date.now()}.png`);
+            stopCamera();
+          }, 'image/png');
+        };
+
+        document.getElementById('btn-open-camera').addEventListener('click', startCamera);
+        document.getElementById('btn-close-camera').addEventListener('click', stopCamera);
+        document.getElementById('btn-capture-photo').addEventListener('click', captureFromCamera);
+        document.getElementById('btn-pick-file').addEventListener('click', () => fileInput.click());
+
+        dropzone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', e => {
+          const file = e.target.files && e.target.files[0];
+          if (file) handleIncomingBlob(file, file.name);
+          fileInput.value = '';
+        });
+
+        dropzone.addEventListener('dragover', e => {
+          e.preventDefault();
+          dropzone.classList.add('border-sky-600');
+        });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('border-sky-600'));
+        dropzone.addEventListener('drop', e => {
+          e.preventDefault();
+          dropzone.classList.remove('border-sky-600');
+          const file = e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) handleIncomingBlob(file, file.name);
+        });
+
+        document.getElementById('btn-simulate-sheet').addEventListener('click', generateSimulatedNotebookSheet);
+
+        document.querySelectorAll('[data-quad]').forEach(btn => {
+          btn.addEventListener('click', () => selectPresetQuadrant(btn.getAttribute('data-quad')));
+        });
+
+        // Selecao manual arrastavel (ROI) e clique em bloco no Canvas (mouse + touch via Pointer Events)
+        const roiCanvas = document.getElementById('roi-canvas');
+        const getCanvasPos = (ev) => {
+          const rect = roiCanvas.getBoundingClientRect();
+          const scaleX = roiCanvas.width / rect.width;
+          const scaleY = roiCanvas.height / rect.height;
+          return {
+            x: Math.max(0, Math.min(roiCanvas.width, (ev.clientX - rect.left) * scaleX)),
+            y: Math.max(0, Math.min(roiCanvas.height, (ev.clientY - rect.top) * scaleY))
+          };
+        };
+
+        roiCanvas.addEventListener('pointerdown', ev => {
+          if (!appState.loadedImage) return;
+          roiCanvas.setPointerCapture(ev.pointerId);
+          appState.isDraggingRoi = true;
+          appState.dragStart = getCanvasPos(ev);
+        });
+
+        roiCanvas.addEventListener('pointermove', ev => {
+          if (!appState.isDraggingRoi || !appState.dragStart) return;
+          const pt = getCanvasPos(ev);
+          const x = Math.min(appState.dragStart.x, pt.x);
+          const y = Math.min(appState.dragStart.y, pt.y);
+          const w = Math.abs(pt.x - appState.dragStart.x);
+          const h = Math.abs(pt.y - appState.dragStart.y);
+          if (w > 12 && h > 12) {
+            appState.roi = { x, y, w, h, label: 'MANUAL' };
+            drawRoiCanvas();
+          }
+        });
+
+        roiCanvas.addEventListener('pointerup', ev => {
+          if (!appState.isDraggingRoi || !appState.dragStart) return;
+          const pt = getCanvasPos(ev);
+          const dist = Math.hypot(pt.x - appState.dragStart.x, pt.y - appState.dragStart.y);
+          appState.isDraggingRoi = false;
+          appState.dragStart = null;
+
+          // Se foi um clique simples (sem arrastar), verifica se clicou dentro de um bloco detectado
+          if (dist < 8) {
+            const hit = appState.detectedBlocks.find(b =>
+              pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h
+            );
+            if (hit) {
+              appState.roi = { x: hit.x, y: hit.y, w: hit.w, h: hit.h, label: hit.label };
+              renderDetectedBlocksButtons();
+              drawRoiCanvas();
+            }
+          } else {
+            renderDetectedBlocksButtons();
+          }
+        });
+
+        document.getElementById('btn-run-worker').addEventListener('click', runSecureWorkerPipeline);
+
+        // Etapa 04: Contrato estrito + Overlays + Simuladores + Avaliacao
+        document.getElementById('toggle-sector-overlays').addEventListener('change', renderVectorViewer);
+
+        document.querySelectorAll('[data-strict-math="true"]').forEach(inp => bindStrictMathInput(inp));
+
+        document.querySelectorAll('[data-sim]').forEach(btn => {
+          btn.addEventListener('click', () => applyCalibrationSimulation(btn.getAttribute('data-sim')));
+        });
+
+        document.getElementById('btn-add-cascade-step').addEventListener('click', () => {
+          appState.cascadeDraft.push({ partialDividend: '', subtractedProduct: '', partialRemainder: '' });
+          renderCascadeEditor();
+        });
+
+        document.getElementById('btn-evaluate-engine').addEventListener('click', runDeterministicEvaluation);
+
+        // Etapa 05: Refazer exercicio
+        document.getElementById('btn-retry-exercise').addEventListener('click', () => {
+          if (appState.activeQuestion) startExercisePipeline(appState.activeQuestion.id);
+        });
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        initTheme();
+        updateHeader();
+        initEvents();
+        renderStepper();
+        renderCatalogFilters();
+        renderCatalog();
+      });
+    })();
+  </script>
+</body>
+</html>

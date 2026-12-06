@@ -1,0 +1,383 @@
+{
+  "levels": [
+    {
+      "id": 1,
+      "slug": "exatas-1-digito",
+      "title": "Nivel 1: Exatas (Divisor 1 Digito)",
+      "description": "Divisoes exatas diretas para fixar a geometria da chave.",
+      "pedagogical_focus": "Armacao basica e subtracoes explicitas",
+      "order_index": 1
+    },
+    {
+      "id": 2,
+      "slug": "euclidiana-com-resto",
+      "title": "Nivel 2: Divisao Euclidiana com Resto",
+      "description": "Contas onde o resto final e maior que zero e menor que o divisor.",
+      "pedagogical_focus": "Condicao de parada 0 <= r < d",
+      "order_index": 2
+    },
+    {
+      "id": 3,
+      "slug": "zero-intercalado",
+      "title": "Nivel 3: Armadilha do Zero Intercalado",
+      "description": "Casos em que baixar um algarismo exige registrar 0 no quociente.",
+      "pedagogical_focus": "Zero no quociente ao baixar digito insuficiente",
+      "order_index": 3
+    },
+    {
+      "id": 4,
+      "slug": "divisor-2-digitos",
+      "title": "Nivel 4: Divisor de 2 Algarismos",
+      "description": "Estimativa de multiplos para divisores entre 12 e 25.",
+      "pedagogical_focus": "Estimativa de quociente parcial",
+      "order_index": 4
+    },
+    {
+      "id": 5,
+      "slug": "continuacao-decimal",
+      "title": "Nivel 5: Continuacao Decimal",
+      "description": "Uso de virgula no quociente e acrescimo de zeros no resto.",
+      "pedagogical_focus": "Transicao para casas decimais",
+      "order_index": 5
+    },
+    {
+      "id": 6,
+      "slug": "dividendo-decimal",
+      "title": "Nivel 6: Dividendo Decimal",
+      "description": "Divisao de numeros decimais por divisores inteiros.",
+      "pedagogical_focus": "Posicionamento da virgula ao cruzar a parte fracionaria",
+      "order_index": 6
+    },
+    {
+      "id": 7,
+      "slug": "divisor-decimal",
+      "title": "Nivel 7: Divisor Decimal",
+      "description": "Igualacao de casas decimais antes de executar a chave.",
+      "pedagogical_focus": "Reescala por potencias de 10",
+      "order_index": 7
+    }
+  ],
+  "questions": [
+    {
+      "id": "N1-Q01",
+      "level_id": 1,
+      "mode": "euclidean",
+      "dividend": "84",
+      "divisor": "2",
+      "traps": []
+    },
+    {
+      "id": "N1-Q02",
+      "level_id": 1,
+      "mode": "euclidean",
+      "dividend": "96",
+      "divisor": "3",
+      "traps": []
+    },
+    {
+      "id": "N1-Q03",
+      "level_id": 1,
+      "mode": "euclidean",
+      "dividend": "145",
+      "divisor": "5",
+      "traps": [
+        "agrupamento_inicial"
+      ]
+    },
+    {
+      "id": "N1-Q04",
+      "level_id": 1,
+      "mode": "euclidean",
+      "dividend": "328",
+      "divisor": "4",
+      "traps": [
+        "agrupamento_inicial"
+      ]
+    },
+    {
+      "id": "N2-Q01",
+      "level_id": 2,
+      "mode": "euclidean",
+      "dividend": "75",
+      "divisor": "4",
+      "traps": [
+        "resto_nao_nulo"
+      ]
+    },
+    {
+      "id": "N2-Q02",
+      "level_id": 2,
+      "mode": "euclidean",
+      "dividend": "139",
+      "divisor": "6",
+      "traps": [
+        "resto_nao_nulo"
+      ]
+    },
+    {
+      "id": "N2-Q03",
+      "level_id": 2,
+      "mode": "euclidean",
+      "dividend": "257",
+      "divisor": "8",
+      "traps": [
+        "resto_nao_nulo"
+      ]
+    },
+    {
+      "id": "N2-Q04",
+      "level_id": 2,
+      "mode": "euclidean",
+      "dividend": "415",
+      "divisor": "7",
+      "traps": [
+        "resto_nao_nulo"
+      ]
+    },
+    {
+      "id": "N3-Q01",
+      "level_id": 3,
+      "mode": "euclidean",
+      "dividend": "612",
+      "divisor": "6",
+      "traps": [
+        "zero_intercalado"
+      ]
+    },
+    {
+      "id": "N3-Q02",
+      "level_id": 3,
+      "mode": "euclidean",
+      "dividend": "824",
+      "divisor": "4",
+      "traps": [
+        "zero_intercalado"
+      ]
+    },
+    {
+      "id": "N3-Q03",
+      "level_id": 3,
+      "mode": "euclidean",
+      "dividend": "1535",
+      "divisor": "5",
+      "traps": [
+        "zero_intercalado"
+      ]
+    },
+    {
+      "id": "N3-Q04",
+      "level_id": 3,
+      "mode": "euclidean",
+      "dividend": "4120",
+      "divisor": "4",
+      "traps": [
+        "zero_intercalado",
+        "zero_final"
+      ]
+    },
+    {
+      "id": "N4-Q01",
+      "level_id": 4,
+      "mode": "euclidean",
+      "dividend": "288",
+      "divisor": "12",
+      "traps": [
+        "divisor_composto"
+      ]
+    },
+    {
+      "id": "N4-Q02",
+      "level_id": 4,
+      "mode": "euclidean",
+      "dividend": "576",
+      "divisor": "18",
+      "traps": [
+        "divisor_composto"
+      ]
+    },
+    {
+      "id": "N4-Q03",
+      "level_id": 4,
+      "mode": "euclidean",
+      "dividend": "945",
+      "divisor": "15",
+      "traps": [
+        "divisor_composto"
+      ]
+    },
+    {
+      "id": "N4-Q04",
+      "level_id": 4,
+      "mode": "euclidean",
+      "dividend": "1479",
+      "divisor": "23",
+      "traps": [
+        "divisor_composto",
+        "resto_nao_nulo"
+      ]
+    },
+    {
+      "id": "N5-Q01",
+      "level_id": 5,
+      "mode": "continue_decimal",
+      "dividend": "15",
+      "divisor": "2",
+      "traps": [
+        "virgula_no_quociente"
+      ]
+    },
+    {
+      "id": "N5-Q02",
+      "level_id": 5,
+      "mode": "continue_decimal",
+      "dividend": "27",
+      "divisor": "4",
+      "traps": [
+        "virgula_no_quociente"
+      ]
+    },
+    {
+      "id": "N5-Q03",
+      "level_id": 5,
+      "mode": "continue_decimal",
+      "dividend": "39",
+      "divisor": "8",
+      "traps": [
+        "virgula_no_quociente"
+      ]
+    },
+    {
+      "id": "N5-Q04",
+      "level_id": 5,
+      "mode": "continue_decimal",
+      "dividend": "105",
+      "divisor": "4",
+      "traps": [
+        "virgula_no_quociente"
+      ]
+    },
+    {
+      "id": "N6-Q01",
+      "level_id": 6,
+      "mode": "decimal_dividend",
+      "dividend": "12,6",
+      "divisor": "3",
+      "traps": [
+        "dividendo_decimal"
+      ]
+    },
+    {
+      "id": "N6-Q02",
+      "level_id": 6,
+      "mode": "decimal_dividend",
+      "dividend": "45,5",
+      "divisor": "5",
+      "traps": [
+        "dividendo_decimal"
+      ]
+    },
+    {
+      "id": "N6-Q03",
+      "level_id": 6,
+      "mode": "decimal_dividend",
+      "dividend": "18,72",
+      "divisor": "6",
+      "traps": [
+        "dividendo_decimal"
+      ]
+    },
+    {
+      "id": "N6-Q04",
+      "level_id": 6,
+      "mode": "decimal_dividend",
+      "dividend": "0,84",
+      "divisor": "4",
+      "traps": [
+        "dividendo_decimal",
+        "zero_a_esquerda"
+      ]
+    },
+    {
+      "id": "N7-Q01",
+      "level_id": 7,
+      "mode": "decimal_divisor",
+      "dividend": "12",
+      "divisor": "0,5",
+      "traps": [
+        "divisor_decimal",
+        "escala_potencia_10"
+      ]
+    },
+    {
+      "id": "N7-Q02",
+      "level_id": 7,
+      "mode": "decimal_divisor",
+      "dividend": "7,5",
+      "divisor": "1,5",
+      "traps": [
+        "divisor_decimal",
+        "escala_potencia_10"
+      ]
+    },
+    {
+      "id": "N7-Q03",
+      "level_id": 7,
+      "mode": "decimal_divisor",
+      "dividend": "14,4",
+      "divisor": "0,12",
+      "traps": [
+        "divisor_decimal",
+        "zero_final"
+      ]
+    },
+    {
+      "id": "N7-Q04",
+      "level_id": 7,
+      "mode": "decimal_divisor",
+      "dividend": "3,25",
+      "divisor": "0,25",
+      "traps": [
+        "divisor_decimal",
+        "escala_potencia_10"
+      ]
+    }
+  ],
+  "feedback_catalog": [
+    {
+      "code": "CHAVE_COMPLETA",
+      "severity": "OK",
+      "title": "Metodo da chave validado",
+      "guidance_template": "Quociente, resto e cascata de restos parciais correspondem ao algoritmo da chave."
+    },
+    {
+      "code": "APROXIMACAO_METODO",
+      "severity": "WARN",
+      "title": "Aproximacao valida com omissao de etapas",
+      "guidance_template": "O raciocinio convergiu para o resultado, mas faltaram subtracoes explicitas ou passos intermediarios na cascata."
+    },
+    {
+      "code": "RESULTADO_SEM_CHAVE",
+      "severity": "WARN",
+      "title": "Resultado correto fora do metodo da chave",
+      "guidance_template": "O resultado final confere, porem a estrutura desenhada nao apresenta a chave nem a cascata de restos parciais."
+    },
+    {
+      "code": "MISSING_INTERCALATED_ZERO",
+      "severity": "ERR",
+      "title": "Omissao de zero intercalado",
+      "guidance_template": "No passo {step}, apos baixar o algarismo, o dividendo parcial permaneceu menor que o divisor. Registre 0 no quociente antes de prosseguir."
+    },
+    {
+      "code": "CASCADE_ARITHMETIC_ERROR",
+      "severity": "ERR",
+      "title": "Divergencia na cascata de divisao",
+      "guidance_template": "Revise o passo {step}: a multiplicacao do algarismo do quociente pelo divisor ou a subtracao do resto parcial divergiu."
+    },
+    {
+      "code": "ESTRUTURA_ILEGIVEL",
+      "severity": "ERR",
+      "title": "Leitura abaixo do limiar de confianca",
+      "guidance_template": "Reenquadre o quadrante ou ajuste manualmente os digitos com baixa confianca na tela de calibragem."
+    }
+  ]
+}
