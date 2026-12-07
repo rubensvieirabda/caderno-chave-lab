@@ -81,4 +81,5 @@ test('calibragem 002: seleciona a conta inteira e le o quociente com a chave inc
   assert.equal(result.sectors.chaveGeometryDetected, true);
   assert.equal(result.ocr.sectors.quotient.text, '42');
   assert.ok(result.ocr.sectors.quotient.confidence >= 0.78);
+  assert.deepEqual(Array.from(result.ocr.cascadeRows, row => row.text), ['8', '04', '4', '0']);
 });

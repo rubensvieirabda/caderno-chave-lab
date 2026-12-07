@@ -525,13 +525,12 @@
           </div>
         </div>
 
-        <!-- Coluna Direita: Painel de Calibragem Numerica com Contrato Estrito -->
+        <!-- Coluna direita: resultado da auditoria automática -->
         <div class="lg:col-span-6 bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="text-[11px] font-bold text-slate-500">[CONTRATO_ESTRITO :: REGEX ^[0-9,]*$]</span>
               <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-                Calibragem Numerica (<span id="s4-qexpr">---</span>)
+                Auditoria automática (<span id="s4-qexpr">---</span>)
               </h3>
             </div>
             <button type="button" data-goto-stage="2" class="px-2.5 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -539,82 +538,9 @@
             </button>
           </div>
 
-          <!-- 4 Botoes Rapidos de Simulacao de Leitura -->
-          <div class="p-3 rounded bg-slate-50 dark:bg-[#0d1117] border border-slate-200 dark:border-slate-800 space-y-2">
-            <p class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-              Simulacao rapida de leitura (testar os 4 diagnosticos do motor):
-            </p>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-              <button type="button" data-sim="complete" class="px-2.5 py-1.5 rounded border border-emerald-400 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 hover:opacity-90 font-medium text-left">
-                [1] Simular Chave Completa
-              </button>
-              <button type="button" data-sim="approx" class="px-2.5 py-1.5 rounded border border-amber-400 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 hover:opacity-90 font-medium text-left">
-                [2] Simular Aproximacao / Metodo Curto
-              </button>
-              <button type="button" data-sim="nochave" class="px-2.5 py-1.5 rounded border border-orange-400 dark:border-orange-700 bg-orange-50 dark:bg-orange-950/40 text-orange-900 dark:text-orange-300 hover:opacity-90 font-medium text-left">
-                [3] Simular Resultado Sem Chave
-              </button>
-              <button type="button" data-sim="errstep2" class="px-2.5 py-1.5 rounded border border-rose-400 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-300 hover:opacity-90 font-medium text-left">
-                [4] Simular Erro no Passo 2
-              </button>
-            </div>
-          </div>
-
-          <!-- Log de Seguranca Anti-Prompt Injection -->
-          <div id="sec-contract-log" class="hidden p-2.5 rounded border border-rose-400 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 text-[11px] font-semibold">
-            [SEC] Conteudo nao-matematico rejeitado pelo contrato estrito
-          </div>
-
-          <p class="text-xs text-slate-600 dark:text-slate-400">Confira o quociente e transcreva os demais valores da folha. Na cascata, registre os passos visíveis e deixe o produto em branco quando não houver subtração escrita.</p>
-          <p id="cal-validation" role="alert" class="hidden text-xs font-semibold text-rose-700 dark:text-rose-300"></p>
-
-          <!-- Toggle Geometria da Chave -->
-          <div class="flex items-center justify-between p-2.5 rounded border border-slate-200 dark:border-slate-800 text-xs">
-            <label for="cal-has-chave" class="font-medium cursor-pointer">
-              Chave em "L" visível na folha
-            </label>
-            <input id="cal-has-chave" type="checkbox" class="w-4 h-4 rounded" />
-          </div>
-
-          <!-- Campos dos 4 Setores Principais -->
-          <div class="grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <label for="cal-dividend" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Dividendo</label>
-              <input id="cal-dividend" type="text" data-strict-math="true" placeholder="Ex: 4120" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
-            </div>
-            <div>
-              <label for="cal-divisor" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Divisor</label>
-              <input id="cal-divisor" type="text" data-strict-math="true" placeholder="Ex: 4" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
-            </div>
-            <div>
-              <label for="cal-quotient" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Quociente</label>
-              <input id="cal-quotient" type="text" data-strict-math="true" placeholder="Ex: 1030" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
-            </div>
-            <div>
-              <label for="cal-remainder" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Resto Final</label>
-              <input id="cal-remainder" type="text" data-strict-math="true" placeholder="Ex: 0" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
-            </div>
-          </div>
-
-          <!-- Cascata de Passos (Dividendo Parcial / Produto Subtraido / Resto Parcial) -->
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Cascata de Restos Parciais</span>
-              <button id="btn-add-cascade-step" type="button" class="px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
-                + Adicionar Passo
-              </button>
-            </div>
-            <div id="cascade-steps-editor" class="space-y-2 max-h-56 overflow-y-auto pr-1">
-              <!-- Linhas editaveis via JS -->
-            </div>
-          </div>
-
-          <button
-            id="btn-evaluate-engine"
-            type="button"
-            class="w-full px-4 py-2.5 rounded bg-sky-800 hover:bg-sky-900 dark:bg-sky-600 dark:hover:bg-sky-500 text-white text-xs font-bold transition"
-          >
-            Avaliar no Motor Deterministico -&gt;
+          <p id="s4-audit-summary" class="text-sm text-slate-700 dark:text-slate-300"></p>
+          <button type="button" data-goto-stage="5" class="px-3 py-2 rounded border border-slate-300 dark:border-slate-700 text-xs font-semibold">
+            Ver diagnóstico
           </button>
         </div>
       </div>
@@ -684,6 +610,7 @@
           </div>
 
           <!-- Decomposicao da Similaridade S -->
+          <p id="diag-reading" class="text-xs text-slate-600 dark:text-slate-300"></p>
           <div id="diag-similarity-breakdown" class="grid grid-cols-2 gap-2 text-[11px]">
             <!-- Fatores de S -->
           </div>
@@ -1240,7 +1167,7 @@
         dividend: make(minX, minY, splitX - m, splitY - m),
         divisor: make(splitX + m, minY, maxX, splitY - m),
         quotient: make(splitX + m, splitY + m, maxX, maxY),
-        cascade: make(minX, splitY + m, splitX - m, maxY)
+        cascade: make(minX, splitY + 1, splitX - m, maxY + 1)
       };
     }
 
@@ -1313,7 +1240,7 @@
       const rh = rect.y1 - rect.y0;
       const minArea = Math.max(10, Math.round(rw * rh * 0.0008));
       const minH = Math.max(6, Math.round(rh * 0.06));
-      const maxH = rh;
+        const maxH = rh;
       // Restos finos das hastes da chave encostados na borda do recorte.
       const isEdgeSliver = c => {
         const nearLeft = c.minX <= rect.x0 + 1;
@@ -1328,7 +1255,7 @@
         c.area >= minArea &&
         c.h >= minH &&
         c.h <= maxH &&
-        c.w <= rw * 0.92 &&
+        c.w <= rw * 0.92 && c.w <= c.h * 1.25 &&
         !isEdgeSliver(c)
       );
     }
@@ -1485,18 +1412,13 @@
       return ocrSessionPromise;
     }
 
-    async function readSectorsOcr(mask, width, height, sectors, assetBase) {
-      const extracted = extractSectorDigits(mask, width, height, sectors);
-      const names = ['dividend', 'divisor', 'quotient', 'cascade'];
+    function assembleOcrReading(extracted, flat, predictions) {
       const reading = {
         available: true,
         model: 'mnist-digits.onnx',
         sectors: {}
       };
-      const flat = [];
-
-      for (let i = 0; i < names.length; i++) {
-        const name = names[i];
+      for (const name of Object.keys(extracted)) {
         const digits = extracted[name].digits;
         reading.sectors[name] = {
           rect: extracted[name].rect,
@@ -1505,17 +1427,43 @@
           text: '',
           confidence: 0
         };
-        // A cascata tem varias linhas de subtracao; a classificacao automatica
-        // fica restrita aos setores de numeros unicos (dividendo/divisor/quociente).
-        if (name === 'cascade') continue;
-        for (let d = 0; d < digits.length; d++) {
-          flat.push({ name, crop: digits[d].crop });
+      }
+      flat.forEach(({ name, bbox }, index) => {
+        reading.sectors[name].digits.push({ ...predictions[index], bbox });
+      });
+      for (const [name, sector] of Object.entries(reading.sectors)) {
+        if (name !== 'cascade' && sector.digits.length) {
+          sector.text = sector.digits.map(d => String(d.digit)).join('');
+          sector.confidence = Math.min(...sector.digits.map(d => d.confidence));
         }
       }
+      const rows = [];
+      for (const digit of reading.sectors.cascade.digits.slice().sort((a, b) => a.bbox.y - b.bbox.y)) {
+        const center = digit.bbox.y + digit.bbox.h / 2;
+        const row = rows.find(item =>
+          Math.abs(item.center - center) <= Math.min(item.height, digit.bbox.h) * 0.45
+        );
+        if (row) row.digits.push(digit);
+        else rows.push({ center, height: digit.bbox.h, digits: [digit] });
+      }
+      reading.cascadeRows = rows.sort((a, b) => a.center - b.center).map(row => ({
+        text: row.digits.sort((a, b) => a.bbox.x - b.bbox.x).map(d => d.digit).join(''),
+        confidence: Math.min(...row.digits.map(d => d.confidence))
+      }));
+      return reading;
+    }
 
-      if (flat.length === 0) return reading;
+    async function readSectorsOcr(mask, width, height, sectors, assetBase) {
+      const extracted = extractSectorDigits(mask, width, height, sectors);
+      const flat = Object.entries(extracted).flatMap(([name, sector]) =>
+        sector.digits.map(digit => ({ name, ...digit }))
+      );
+      if (flat.length === 0) return assembleOcrReading(extracted, [], []);
 
-      const session = await ensureOcrSession(assetBase);
+      const session = await ensureOcrSession(assetBase).catch(err => {
+        flat.forEach(digit => digit.crop.fill(0));
+        throw err;
+      });
       const ort = self.ort;
       const inputName = session.inputNames && session.inputNames[0] ? session.inputNames[0] : 'input';
       const outputName = session.outputNames && session.outputNames[0] ? session.outputNames[0] : 'probs';
@@ -1524,28 +1472,26 @@
 
       const feeds = {};
       feeds[inputName] = new ort.Tensor('float32', data, [flat.length, 784]);
-      const output = await session.run(feeds);
+      const output = await session.run(feeds).finally(() => {
+        data.fill(0);
+        flat.forEach(digit => digit.crop.fill(0));
+      });
       const probs = output[outputName].data;
 
+      const predictions = [];
       for (let i = 0; i < flat.length; i++) {
         let best = 0, bestP = -1;
         for (let k = 0; k < 10; k++) {
           const p = probs[i * 10 + k];
           if (p > bestP) { bestP = p; best = k; }
         }
-        reading.sectors[flat[i].name].digits.push({
+        predictions.push({
           digit: best,
           confidence: Number(bestP.toFixed(4))
         });
       }
 
-      for (let i = 0; i < names.length; i++) {
-        const sector = reading.sectors[names[i]];
-        if (!sector.digits.length) continue;
-        sector.text = sector.digits.map(d => String(d.digit)).join('');
-        sector.confidence = Math.min.apply(null, sector.digits.map(d => d.confidence));
-      }
-      return reading;
+      return assembleOcrReading(extracted, flat, predictions);
     }
 
     self.onmessage = async function (event) {
@@ -2056,7 +2002,13 @@
         let title = 'Erro detectado na execucao do algoritmo';
         let guidance = '';
 
-        if (!resultExact) {
+        if (!dividMatch || !divisMatch) {
+          feedbackCode = 'OPERANDS_MISMATCH';
+          title = 'A conta lida diverge do exercício';
+          guidance = 'A folha contém ' + extracted.dividend + ' ÷ ' + extracted.divisor +
+            ' e o exercício selecionado pede ' + tree.originalDividend + ' ÷ ' + tree.originalDivisor + '.';
+          divergenceStep = null;
+        } else if (!resultExact || divergenceStep !== null) {
           status = 'ERRO_NO_ALGORITMO';
           feedbackCode = divergenceStep ? `DIVERGENCE_STEP_${divergenceStep}` : 'QUOTIENT_REMAINDER_MISMATCH';
           title = divergenceStep
@@ -2173,8 +2125,6 @@
         dragStart: null,
         // Etapa 04 (Zero-Retention: apenas polilinhas JSON + setores)
         vectorArtifact: null,
-        cascadeDraft: [],
-        calibrationSimulated: false,
         // Etapa 05
         lastDiagnostic: null
       };
@@ -2212,7 +2162,7 @@
         { num: 1, tag: '[01] EXERCICIO' },
         { num: 2, tag: '[02] CAPTURA' },
         { num: 3, tag: '[03] PROCESSAMENTO' },
-        { num: 4, tag: '[04] CALIBRAGEM' },
+        { num: 4, tag: '[04] AUDITORIA' },
         { num: 5, tag: '[05] DIAGNOSTICO' }
       ];
 
@@ -3099,7 +3049,7 @@
               roiLabel
             };
             prepareCalibrationStage();
-            goToStage(4);
+            runDeterministicEvaluation();
           }
         };
 
@@ -3126,7 +3076,7 @@
       }
 
       // =========================================================================
-      // 9. ETAPA 04: CALIBRAGEM VETORIAL + CONTRATO ESTRITO ANTI-INJECTION
+      // 9. ETAPA 04: AUDITORIA VETORIAL E LEITURA NUMERICA
       // =========================================================================
       function buildSafeVectorSvg(artifact, showOverlays) {
         const ns = 'http://www.w3.org/2000/svg';
@@ -3197,229 +3147,82 @@
         container.appendChild(svgEl);
       }
 
-      function triggerStrictContractReject(inputEl) {
-        const secLog = document.getElementById('sec-contract-log');
-        secLog.classList.remove('hidden');
-        secLog.textContent = `[SEC] Conteudo nao-matematico rejeitado pelo contrato estrito (regex ^[0-9,]*$) no campo ${inputEl.id || 'cascata'}.`;
-        inputEl.classList.add('border-rose-500', 'ring-2', 'ring-rose-500/30');
-        setTimeout(() => {
-          inputEl.classList.remove('border-rose-500', 'ring-2', 'ring-rose-500/30');
-        }, 900);
-      }
-
-      function bindStrictMathInput(inputEl, onCleanValue) {
-        inputEl.addEventListener('input', () => {
-          const original = inputEl.value;
-          const sanitized = original.replace(/[^0-9,]/g, '');
-          if (original !== sanitized) {
-            inputEl.value = sanitized;
-            triggerStrictContractReject(inputEl);
-          }
-          if (onCleanValue) onCleanValue(sanitized);
-        });
-      }
-
-      function renderCascadeEditor() {
-        const container = document.getElementById('cascade-steps-editor');
-        if (appState.cascadeDraft.length === 0) {
-          container.innerHTML = '<div class="text-[11px] text-slate-400 p-2 border border-dashed border-slate-300 dark:border-slate-700 rounded">Nenhum passo na cascata (ex: calculo mental / sem chave).</div>';
-          return;
-        }
-        container.innerHTML = appState.cascadeDraft.map((st, idx) => `
-          <div class="grid grid-cols-12 gap-1.5 items-center p-2 rounded border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0d1117]/70 text-[11px]">
-            <div class="col-span-2 font-bold text-slate-500">P${idx + 1}</div>
-            <div class="col-span-3">
-              <input type="text" data-cfield="partialDividend" data-cidx="${idx}" value="${st.partialDividend}" placeholder="Div.Parc" class="w-full px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] font-mono text-xs" />
-            </div>
-            <div class="col-span-3">
-              <input type="text" data-cfield="subtractedProduct" data-cidx="${idx}" value="${st.subtractedProduct}" placeholder="-Produto" class="w-full px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] font-mono text-xs" />
-            </div>
-            <div class="col-span-3">
-              <input type="text" data-cfield="partialRemainder" data-cidx="${idx}" value="${st.partialRemainder}" placeholder="Resto" class="w-full px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#161b22] font-mono text-xs" />
-            </div>
-            <div class="col-span-1 text-right">
-              <button type="button" data-cremove="${idx}" class="text-rose-600 dark:text-rose-400 hover:underline font-bold" title="Remover passo">X</button>
-            </div>
-          </div>
-        `).join('');
-
-        container.querySelectorAll('[data-cfield]').forEach(inp => {
-          const field = inp.getAttribute('data-cfield');
-          const idx = Number(inp.getAttribute('data-cidx'));
-          bindStrictMathInput(inp, cleanVal => {
-            if (appState.cascadeDraft[idx]) appState.cascadeDraft[idx][field] = cleanVal;
-          });
-        });
-
-        container.querySelectorAll('[data-cremove]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const idx = Number(btn.getAttribute('data-cremove'));
-            appState.cascadeDraft.splice(idx, 1);
-            renderCascadeEditor();
-          });
-        });
-      }
-
-      function applyCalibrationSimulation(mode) {
-        const tree = appState.activeTree;
-        if (!tree) return;
-        document.getElementById('sec-contract-log').classList.add('hidden');
-
-        appState.calibrationSimulated = true;
-        document.getElementById('cal-validation').classList.add('hidden');
-
-        if (mode === 'complete') {
-          document.getElementById('cal-has-chave').checked = true;
-          document.getElementById('cal-dividend').value = tree.normDividend;
-          document.getElementById('cal-divisor').value = tree.normDivisor;
-          document.getElementById('cal-quotient').value = tree.expectedQuotient;
-          document.getElementById('cal-remainder').value = tree.expectedRemainder;
-          appState.cascadeDraft = tree.steps.map(s => ({
-            partialDividend: s.partialDividend,
-            subtractedProduct: s.subtractedProduct,
-            partialRemainder: s.partialRemainder
-          }));
-        } else if (mode === 'approx') {
-          // Metodo curto: tem chave, dividendo, divisor, restos parciais, mas omite subtracoes explicitas
-          document.getElementById('cal-has-chave').checked = true;
-          document.getElementById('cal-dividend').value = tree.normDividend;
-          document.getElementById('cal-divisor').value = tree.normDivisor;
-          document.getElementById('cal-quotient').value = tree.expectedQuotient;
-          document.getElementById('cal-remainder').value = tree.expectedRemainder;
-          appState.cascadeDraft = tree.steps.map(s => ({
-            partialDividend: s.partialDividend,
-            subtractedProduct: '',
-            partialRemainder: s.partialRemainder
-          }));
-        } else if (mode === 'nochave') {
-          // Resultado certo sem armar a chave
-          document.getElementById('cal-has-chave').checked = false;
-          document.getElementById('cal-dividend').value = tree.originalDividend;
-          document.getElementById('cal-divisor').value = tree.originalDivisor;
-          document.getElementById('cal-quotient').value = tree.expectedQuotient;
-          document.getElementById('cal-remainder').value = tree.expectedRemainder;
-          appState.cascadeDraft = [];
-        } else if (mode === 'errstep2') {
-          // Erro proposital no passo 2 (ou passo 1 se houver apenas 1 passo)
-          document.getElementById('cal-has-chave').checked = true;
-          document.getElementById('cal-dividend').value = tree.normDividend;
-          document.getElementById('cal-divisor').value = tree.normDivisor;
-          const targetIdx = tree.steps.length >= 2 ? 1 : 0;
-
-          // Altera o digito final do quociente para provocar divergencia real
-          let wrongQ = tree.expectedQuotient;
-          const lastChar = wrongQ.slice(-1);
-          const tweakedDigit = String((parseInt(lastChar, 10) + 1) % 10);
-          wrongQ = wrongQ.slice(0, -1) + tweakedDigit;
-
-          document.getElementById('cal-quotient').value = wrongQ;
-          document.getElementById('cal-remainder').value = String(parseInt(tree.expectedRemainder, 10) + 1);
-          appState.cascadeDraft = tree.steps.map((s, idx) => {
-            if (idx === targetIdx) {
-              const wrongProd = String(Math.max(0, parseInt(s.subtractedProduct, 10) + parseInt(tree.normDivisor, 10)));
-              const wrongRem = String(parseInt(s.partialRemainder, 10) + 1);
-              return {
-                partialDividend: s.partialDividend,
-                subtractedProduct: wrongProd,
-                partialRemainder: wrongRem
-              };
-            }
-            return {
-              partialDividend: s.partialDividend,
-              subtractedProduct: s.subtractedProduct,
-              partialRemainder: s.partialRemainder
-            };
-          });
-        }
-        renderCascadeEditor();
-      }
-
       function prepareCalibrationStage() {
         const art = appState.vectorArtifact;
         const q = appState.activeQuestion;
-        if (!art || !q) return;
-
-        const ocr = art.ocr;
-        const quotientReading = ocr && ocr.available && ocr.sectors ? ocr.sectors.quotient : null;
-        const quotientAuto =
-          !!quotientReading &&
-          !!quotientReading.text &&
-          quotientReading.confidence >= OCR_ACCEPT_CONFIDENCE;
-
         document.getElementById('s4-wipe-stats').textContent =
-          `Bytes zerados: ${art.wipedBytesCount.toLocaleString('pt-BR')} B | Polilinhas: ${art.polylines.length} (${art.rdpVertices} vertices)`;
-        document.getElementById('s4-qexpr').textContent = `${q.id} :: ${q.dividend} : ${q.divisor}`;
+          'Bytes zerados: ' + art.wipedBytesCount.toLocaleString('pt-BR') + ' B';
+        document.getElementById('s4-qexpr').textContent = q.id + ' · ' + q.dividend + ' ÷ ' + q.divisor;
         document.getElementById('s4-sector-telemetry').textContent =
-          `Tracos por setor -> Dividendo: ${art.sectors.counts.dividend} | Divisor: ${art.sectors.counts.divisor} | Quociente: ${art.sectors.counts.quotient} | Cascata: ${art.sectors.counts.cascade} | Chave (${art.sectors.splitX}, ${art.sectors.splitY}) via ${art.sectors.method}`;
-        renderOcrTelemetry(ocr, quotientAuto);
-
-        document.getElementById('sec-contract-log').classList.add('hidden');
+          'Geometria da chave: ' + (art.sectors.chaveGeometryDetected ? 'identificada' : 'incerta');
+        document.getElementById('s4-ocr-telemetry').textContent = describeOcr(art.ocr);
         renderVectorViewer();
-
-        appState.calibrationSimulated = false;
-        document.getElementById('cal-validation').classList.add('hidden');
-        document.getElementById('cal-has-chave').checked = !!art.sectors.chaveGeometryDetected;
-        document.getElementById('cal-dividend').value = '';
-        document.getElementById('cal-divisor').value = '';
-        document.getElementById('cal-quotient').value = quotientAuto ? quotientReading.text : '';
-        document.getElementById('cal-remainder').value = '';
-        appState.cascadeDraft = [{ partialDividend: '', subtractedProduct: '', partialRemainder: '' }];
-        renderCascadeEditor();
       }
 
-      function renderOcrTelemetry(ocr, applied) {
-        const el = document.getElementById('s4-ocr-telemetry');
-        const base = 'text-[11px] rounded border px-2.5 py-1.5 ';
-        if (!ocr || !ocr.available) {
-          el.className = base + 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300';
-          el.textContent = '[OCR local] Modelo indisponivel' +
-            (ocr && ocr.reason ? ' (' + ocr.reason + ')' : '') +
-            '. Preencha o quociente manualmente.';
-          return;
+      function describeOcr(ocr) {
+        if (!ocr?.available) return 'Leitura numérica indisponível.';
+        const format = reading => reading?.text
+          ? reading.text + ' (' + Math.round(reading.confidence * 100) + '%)'
+          : 'ilegível';
+        const rows = (ocr.cascadeRows || []).map(format);
+        return [
+          'Dividendo: ' + format(ocr.sectors.dividend),
+          'Divisor: ' + format(ocr.sectors.divisor),
+          'Quociente: ' + format(ocr.sectors.quotient),
+          'Linhas da cascata: ' + (rows.join(' · ') || 'ilegíveis')
+        ].join(' | ');
+      }
+
+      function readAuditEvidence(art, question) {
+        const confident = reading =>
+          /^\d+$/.test(reading?.text || '') && reading.confidence >= OCR_ACCEPT_CONFIDENCE;
+        const ocr = art.ocr;
+        if (!ocr?.available) return { reason: 'A leitura numérica da foto ficou indisponível.' };
+        if (!art.sectors.chaveGeometryDetected) return { reason: 'A geometria da chave ficou incerta.' };
+        if (question.mode !== 'euclidean') {
+          return { reason: 'A leitura automática ainda não confirma divisões com notação decimal.' };
         }
-        const fmt = name => {
-          const s = ocr.sectors && ocr.sectors[name];
-          if (!s) return 'n/d';
-          if (!s.text) return 'nao lido (' + s.candidateCount + ' candidato(s))';
-          return s.text + ' (' + s.confidence.toFixed(2) + ')';
-        };
-        el.className = base + (applied
-          ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-300'
-          : 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300');
-        el.textContent = '[OCR local] Dividendo ' + fmt('dividend') +
-          ' | Divisor ' + fmt('divisor') +
-          ' | Quociente ' + fmt('quotient') +
-          (applied
-            ? ' -> quociente preenchido automaticamente; confira antes de avaliar.'
-            : ' -> confianca abaixo de ' + OCR_ACCEPT_CONFIDENCE + '; preencha o quociente manualmente.');
-      }
 
-      // =========================================================================
-      // 10. ETAPA 05: DIAGNOSTICO DETERMINISTICO E PERSISTENCIA NA SESSAO
-      // =========================================================================
-      function validateCalibration(extracted) {
-        const isNumber = value => /^\d+(,\d+)?$/.test(value);
-        const required = [
-          ['dividendo', extracted.dividend],
-          ['divisor', extracted.divisor],
-          ['quociente', extracted.quotient],
-          ['resto final', extracted.finalRemainder]
+        const fields = [
+          ['dividendo', ocr.sectors.dividend],
+          ['divisor', ocr.sectors.divisor],
+          ['quociente', ocr.sectors.quotient]
         ];
-        const invalid = required.filter(([, value]) => !isNumber(value));
-        if (invalid.length) {
-          return 'Preencha com números: ' + invalid.map(([label]) => label).join(', ') + '.';
+        const uncertain = fields.filter(([, reading]) => !confident(reading)).map(([name]) => name);
+        if (uncertain.length) {
+          return { reason: 'Leitura incerta: ' + uncertain.join(', ') + '.' };
+        }
+        const [dividend, divisor, quotient] = fields.map(([, reading]) => reading.text);
+        const rows = ocr.cascadeRows || [];
+        const firstLength = dividend.length - quotient.length + 1;
+        if (firstLength < 1 || rows.length !== quotient.length * 2 || !rows.every(confident)) {
+          return { reason: 'As linhas da cascata não puderam ser confirmadas pela foto.' };
         }
 
-        const incompleteStep = extracted.cascadeSteps.findIndex(step =>
-          !isNumber(step.partialDividend) ||
-          !isNumber(step.partialRemainder) ||
-          (step.subtractedProduct !== '' && !isNumber(step.subtractedProduct))
-        );
-        if (incompleteStep !== -1) {
-          return 'Confira o dividendo parcial, o produto e o resto no passo ' +
-            (incompleteStep + 1) + '. Remova a linha se esse passo não aparece na folha.';
+        const cascadeSteps = [];
+        let partialDividend = dividend.slice(0, firstLength);
+        for (let i = 0; i < quotient.length; i++) {
+          const subtractedProduct = rows[i * 2].text;
+          const nextRow = rows[i * 2 + 1].text;
+          const isLast = i === quotient.length - 1;
+          if (!isLast && !nextRow.endsWith(dividend[firstLength + i])) {
+            return { reason: 'O dígito baixado na cascata ficou incerto.' };
+          }
+          cascadeSteps.push({
+            partialDividend,
+            subtractedProduct,
+            partialRemainder: isLast ? nextRow : nextRow.slice(0, -1) || '0'
+          });
+          partialDividend = nextRow;
         }
-        return '';
+        return {
+          extracted: {
+            hasChaveGeometry: true,
+            dividend, divisor, quotient,
+            finalRemainder: rows.at(-1).text,
+            cascadeSteps
+          }
+        };
       }
 
       function runDeterministicEvaluation() {
@@ -3428,30 +3231,12 @@
         const art = appState.vectorArtifact;
         if (!q || !tree || !art) return;
 
-        const extracted = {
-          hasChaveGeometry: document.getElementById('cal-has-chave').checked,
-          dividend: document.getElementById('cal-dividend').value.trim(),
-          divisor: document.getElementById('cal-divisor').value.trim(),
-          quotient: document.getElementById('cal-quotient').value.trim(),
-          finalRemainder: document.getElementById('cal-remainder').value.trim(),
-          cascadeSteps: appState.cascadeDraft.map(s => ({
-            partialDividend: s.partialDividend.trim(),
-            subtractedProduct: s.subtractedProduct.trim(),
-            partialRemainder: s.partialRemainder.trim()
-          }))
-        };
-
-        const validation = document.getElementById('cal-validation');
-        const problem = validateCalibration(extracted);
-        validation.textContent = problem;
-        validation.classList.toggle('hidden', !problem);
-        if (problem) return;
-
-        const diag = evaluateChaveAttempt(tree, extracted);
-        appState.lastDiagnostic = { diag, extracted };
-
-        let saveBadge = 'Simulação · fora do histórico';
-        if (!appState.calibrationSimulated) {
+        const evidence = readAuditEvidence(art, q);
+        const extracted = evidence.extracted;
+        let saveBadge = 'Fora do histórico';
+        let diag;
+        if (extracted) {
+          diag = evaluateChaveAttempt(tree, extracted);
           const record = {
             attemptId: generateUuid(),
             sessionToken: session.sessionToken,
@@ -3473,9 +3258,18 @@
           } else {
             saveBadge = 'Falha ao salvar a tentativa';
           }
+        } else {
+          diag = {
+            status: 'LEITURA_INCONCLUSIVA',
+            title: 'Auditoria inconclusiva',
+            guidance: evidence.reason,
+            stepDiffs: []
+          };
         }
 
+        appState.lastDiagnostic = { diag, extracted };
         document.getElementById('diag-saved-badge').textContent = saveBadge;
+        document.getElementById('s4-audit-summary').textContent = diag.title + '. ' + diag.guidance;
         renderDiagnosticStage(q, tree, art, extracted, diag);
         goToStage(5);
       }
@@ -3485,7 +3279,11 @@
         const badge = document.getElementById('diag-status-badge');
 
         banner.className = 'rounded-lg border p-5';
-        if (diag.status === 'CHAVE_COMPLETA') {
+        if (diag.status === 'LEITURA_INCONCLUSIVA') {
+          banner.classList.add('border-amber-400', 'dark:border-amber-700', 'bg-amber-50', 'dark:bg-amber-950/40', 'text-amber-950', 'dark:text-amber-200');
+          badge.className = 'px-2 py-0.5 rounded font-bold bg-amber-700 text-white';
+          badge.textContent = 'LEITURA INCONCLUSIVA';
+        } else if (diag.status === 'CHAVE_COMPLETA') {
           banner.classList.add('border-emerald-400', 'dark:border-emerald-700', 'bg-emerald-50', 'dark:bg-emerald-950/40', 'text-emerald-950', 'dark:text-emerald-200');
           badge.className = 'px-2 py-0.5 rounded font-bold bg-emerald-700 text-white';
           badge.textContent = '[OK] CHAVE_COMPLETA';
@@ -3506,8 +3304,8 @@
         document.getElementById('diag-qcode').textContent = `${q.id} (${q.dividend} : ${q.divisor})`;
         document.getElementById('diag-title').textContent = diag.title;
         document.getElementById('diag-guidance').textContent = diag.guidance;
-        document.getElementById('diag-metric-res').textContent = diag.resultExact ? '[EXATO]' : '[INCORRETO]';
-        document.getElementById('diag-metric-sim').textContent = diag.structuralSimilarity.toFixed(3);
+        document.getElementById('diag-metric-res').textContent = diag.breakdown ? (diag.resultExact ? '[EXATO]' : '[INCORRETO]') : 'INCONCLUSIVO';
+        document.getElementById('diag-metric-sim').textContent = diag.structuralSimilarity?.toFixed(3) ?? '—';
         document.getElementById('diag-metric-div').textContent = diag.divergenceStep ? `PASSO ${diag.divergenceStep}` : 'NENHUMA';
 
         // Gabarito Oficial na Chave Brasileira
@@ -3538,12 +3336,13 @@
 
         // Auditoria da Tentativa
         document.getElementById('diag-roi-tag').textContent = `ROI: ${art.roiLabel}`;
-        document.getElementById('diag-similarity-breakdown').innerHTML = `
+        document.getElementById('diag-reading').textContent = describeOcr(art.ocr);
+        document.getElementById('diag-similarity-breakdown').innerHTML = diag.breakdown ? `
           <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Geometria Chave (0.25): <strong>${diag.breakdown.sGeometry.toFixed(3)}</strong></div>
           <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Armacao D/d (0.15): <strong>${diag.breakdown.sSetup.toFixed(3)}</strong></div>
           <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Cascata Restos (0.35): <strong>${diag.breakdown.sCascade.toFixed(3)}</strong></div>
           <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Subtracoes Expl. (0.25): <strong>${diag.breakdown.sExplicitSub.toFixed(3)}</strong></div>
-        `;
+        ` : '';
 
         document.getElementById('diag-step-diff').innerHTML = diag.stepDiffs.map(d => {
           let tag = '[OK]';
@@ -3779,21 +3578,8 @@
 
         document.getElementById('btn-run-worker').addEventListener('click', runSecureWorkerPipeline);
 
-        // Etapa 04: Contrato estrito + Overlays + Simuladores + Avaliacao
+        // Etapa 04: visualização dos setores da conta
         document.getElementById('toggle-sector-overlays').addEventListener('change', renderVectorViewer);
-
-        document.querySelectorAll('[data-strict-math="true"]').forEach(inp => bindStrictMathInput(inp));
-
-        document.querySelectorAll('[data-sim]').forEach(btn => {
-          btn.addEventListener('click', () => applyCalibrationSimulation(btn.getAttribute('data-sim')));
-        });
-
-        document.getElementById('btn-add-cascade-step').addEventListener('click', () => {
-          appState.cascadeDraft.push({ partialDividend: '', subtractedProduct: '', partialRemainder: '' });
-          renderCascadeEditor();
-        });
-
-        document.getElementById('btn-evaluate-engine').addEventListener('click', runDeterministicEvaluation);
 
         // Etapa 05: Refazer exercicio
         document.getElementById('btn-retry-exercise').addEventListener('click', () => {

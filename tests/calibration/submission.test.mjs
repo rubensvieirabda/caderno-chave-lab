@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const html = fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const functions = [
   'normalizeNumericToken', 'evaluateChaveAttempt',
-  'validateCalibration', 'runDeterministicEvaluation'
+  'readAuditEvidence', 'runDeterministicEvaluation'
 ].map(name => {
   const start = html.indexOf('      function ' + name + '(');
   const end = html.indexOf('\n      }', start);
@@ -14,13 +14,13 @@ const functions = [
   return html.slice(start, end + '\n      }'.length);
 }).join('\n');
 
-function calibration({ simulated = false, canSave = true } = {}) {
+function calibration({ canSave = true } = {}) {
   const fields = new Map();
   const writes = [];
   const rendered = [];
   const context = vm.createContext({
     appState: {
-      activeQuestion: { id: 'N1-Q01' },
+      activeQuestion: { id: 'N1-Q01', mode: 'euclidean' },
       activeTree: {
         expectedQuotient: '42', expectedRemainder: '0',
         originalDividend: '84', normDividend: '84',
@@ -30,10 +30,21 @@ function calibration({ simulated = false, canSave = true } = {}) {
           { stepIndex: 2, partialDividend: '4', subtractedProduct: '4', partialRemainder: '0' }
         ]
       },
-      vectorArtifact: { roiLabel: 'Manual', polylines: [] },
-      calibrationSimulated: simulated,
-      cascadeDraft: []
+      vectorArtifact: {
+        roiLabel: 'Bloco #1', polylines: [],
+        sectors: { chaveGeometryDetected: true },
+        ocr: {
+          available: true,
+          sectors: {
+            dividend: { text: '84', confidence: 0.95 },
+            divisor: { text: '2', confidence: 0.95 },
+            quotient: { text: '42', confidence: 0.95 }
+          },
+          cascadeRows: ['8', '04', '4', '0'].map(text => ({ text, confidence: 0.95 }))
+        }
+      }
     },
+    OCR_ACCEPT_CONFIDENCE: 0.78,
     session: { sessionToken: 'test', attempts: [] },
     document: {
       getElementById(id) {
@@ -52,32 +63,25 @@ function calibration({ simulated = false, canSave = true } = {}) {
   });
   vm.runInContext(functions, context);
   const field = id => context.document.getElementById(id);
-  field('cal-has-chave').checked = true;
-  field('cal-dividend').value = '84';
-  field('cal-divisor').value = '2';
-  field('cal-quotient').value = '42';
-  field('cal-remainder').value = '0';
-  context.appState.cascadeDraft = [
-    { partialDividend: '8', subtractedProduct: '8', partialRemainder: '0' },
-    { partialDividend: '04', subtractedProduct: '4', partialRemainder: '0' }
-  ];
   return { context, field, writes, rendered };
 }
 
-test('folha 002: campos vazios deixam a transcrição pendente e não geram tentativa', () => {
-  const { context, field, writes, rendered } = calibration();
-  field('cal-remainder').value = '';
-  context.appState.cascadeDraft[0].partialRemainder = '';
+test('OCR incerto ou cascata incompleta gera diagnóstico inconclusivo fora do histórico', () => {
+  const { context, writes, rendered } = calibration();
+  const ocr = context.appState.vectorArtifact.ocr;
+  ocr.sectors.dividend.confidence = 0.32;
   context.runDeterministicEvaluation();
-  assert.match(field('cal-validation').textContent, /resto final/);
-  field('cal-remainder').value = '0';
+  assert.match(rendered[0].guidance, /dividendo/);
+  ocr.sectors.dividend.confidence = 0.95;
+  ocr.cascadeRows.pop();
   context.runDeterministicEvaluation();
-  assert.match(field('cal-validation').textContent, /passo 1/);
+  assert.match(rendered[1].guidance, /cascata/);
   assert.equal(writes.length, 0);
-  assert.equal(rendered.length, 0);
+  assert.equal(rendered[0].status, 'LEITURA_INCONCLUSIVA');
+  assert.equal(rendered[1].status, 'LEITURA_INCONCLUSIVA');
 });
 
-test('folha 002: a transcrição com 04 e resto 0 é salva como chave completa', () => {
+test('uma leitura completa com 04 e resto 0 é auditada e salva sem formulário', () => {
   const { context, writes, rendered } = calibration();
   context.runDeterministicEvaluation();
   assert.equal(rendered[0].status, 'CHAVE_COMPLETA');
@@ -85,12 +89,7 @@ test('folha 002: a transcrição com 04 e resto 0 é salva como chave completa',
   assert.equal(context.session.attempts.length, 1);
 });
 
-test('simulação e falha de gravação não entram no histórico da sessão', () => {
-  const simulation = calibration({ simulated: true });
-  simulation.context.runDeterministicEvaluation();
-  assert.equal(simulation.writes.length, 0);
-  assert.equal(simulation.rendered[0].status, 'CHAVE_COMPLETA');
-
+test('falha de gravação não entra no histórico da sessão', () => {
   const failure = calibration({ canSave: false });
   failure.context.runDeterministicEvaluation();
   assert.equal(failure.context.session.attempts.length, 0);

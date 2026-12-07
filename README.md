@@ -23,14 +23,14 @@ O **Caderno Chave Lab** guia o estudante em uma esteira de 5 etapas:
 1. **Catálogo** — escolhe um exercício (28 questões, 7 níveis).
 2. **Captura** — envia/arrasta a foto da folha **ou usa a câmera do dispositivo** e escolhe um bloco detectado, recorta a conta em qualquer ponto da foto ou seleciona a folha inteira.
 3. **Pipeline seguro (Web Worker)** — sanitização (magic bytes), binarização/visão computacional, vetorização e preparação para avaliação.
-4. **Calibragem visual** — leitura automática local dos dígitos (ONNX/WASM) e conferência/ajuste dos campos detectados (contrato estrito de entrada matemática).
+4. **Auditoria automática** — leitura local dos dígitos e das linhas da cascata da foto, sem formulário de transcrição.
 5. **Diagnóstico** — avaliação determinística com gabarito oficial, semelhança estrutural e feedback pedagógico.
 
 ## Destaques
 
 - 📷 **Captura por câmera** no celular, tablet ou desktop (`getUserMedia`, câmera traseira preferencial em mobile) + upload/arrastar-e-soltar.
 - 🔒 **Privacidade/local-first**: a imagem é processada no navegador; o pipeline descarta o bitmap após a vetorização (zero-retention do raster).
-- 🔎 **OCR local de dígitos**: segmentação por setor + MLP MNIST em ONNX Runtime Web (WASM), sem CDN e sem upload. O quociente só é preenchido quando a confiança passa do limiar; a edição manual continua disponível.
+- 🔎 **OCR local de dígitos**: segmentação por setor + MLP MNIST em ONNX Runtime Web (WASM), sem CDN e sem upload. O diagnóstico abre automaticamente após o processamento da foto.
 - 🧮 **Motor determinístico** da chave: gabarito gerado por aritmética inteira/BigInt (sem float), com testes automatizados.
 - 🗃️ **Catálogo em SQLite (WASM)** gerado no build a partir de `content/catalog.json` (fonte única de verdade).
 - 🧵 **Processamento em Web Worker** para manter a UI responsiva.
@@ -59,7 +59,7 @@ Depois da binarização e da calibragem da chave em L, o mesmo Web Worker:
 3. normaliza cada dígito para `28×28` no padrão MNIST (tinta=1, fundo=0);
 4. classifica o lote com `public/models/mnist-digits.onnx` via **ONNX Runtime Web/WASM** (single-thread, artefatos locais em `public/vendor/`).
 
-O setor do quociente só é preenchido automaticamente quando **todos** os dígitos têm confiança `>= 0.78`; abaixo disso o campo fica vazio e o app mostra um aviso para digitação manual. O modelo é um MLP `784 → 128 (ReLU) → 10 (softmax)` treinado em MNIST; a proveniência, o SHA-256 e as limitações estão em [`models/MODEL_CARD.md`](models/MODEL_CARD.md).
+A auditoria exige confiança de pelo menos `0.78` nos dígitos do dividendo, divisor, quociente e nas linhas da cascata reconhecidas. A leitura contempla divisões inteiras com linhas alternadas de produto e resto ou dividendo parcial. Se a foto não fornecer evidência suficiente ou a estrutura ainda não for suportada, o motor mostra **Leitura inconclusiva** e deixa a leitura fora do histórico. O modelo é um MLP `784 → 128 (ReLU) → 10 (softmax)` treinado em MNIST. A proveniência, o SHA-256 e as limitações estão em [`models/MODEL_CARD.md`](models/MODEL_CARD.md).
 
 Validação real usada no desenvolvimento: foto `001.jpeg` (luz interna cotidiana), conta `84 ÷ 2`, leitura `dividendo=84`, `divisor=2`, `quociente=42` (confiança `0.82` no runner e `0.86` no Chrome headless). A foto não é versionada nem enviada a lugar algum.
 

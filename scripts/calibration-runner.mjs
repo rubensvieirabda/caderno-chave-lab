@@ -188,32 +188,6 @@ export async function classifyDigitCrops(crops) {
   return results;
 }
 
-function assembleOcrReading(extracted, flat, predictions) {
-  const names = ['dividend', 'divisor', 'quotient', 'cascade'];
-  const reading = { available: true, model: 'mnist-digits.onnx', sectors: {} };
-  for (const name of names) {
-    const digits = extracted[name] ? extracted[name].digits : [];
-    reading.sectors[name] = {
-      rect: extracted[name] ? extracted[name].rect : null,
-      candidateCount: digits.length,
-      boxes: digits.map(d => d.bbox),
-      digits: [],
-      text: '',
-      confidence: 0
-    };
-  }
-  flat.forEach((item, i) => {
-    reading.sectors[item.name].digits.push(predictions[i]);
-  });
-  for (const name of names) {
-    const sector = reading.sectors[name];
-    if (!sector.digits.length) continue;
-    sector.text = sector.digits.map(d => String(d.digit)).join('');
-    sector.confidence = Math.min(...sector.digits.map(d => d.confidence));
-  }
-  return reading;
-}
-
 function asciiCrop(crop) {
   const rows = [];
   for (let y = 0; y < 28; y++) {
@@ -271,15 +245,15 @@ export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, 
   // OCR local: mesmos cortes 28x28 do worker, classificados pelo modelo ONNX.
   const extracted = worker.extractSectorDigits(cleanedInfo.cleaned, rw, rh, sectors);
   const flatCrops = [];
-  for (const name of ['dividend', 'divisor', 'quotient']) {
+  for (const name of Object.keys(extracted)) {
     const list = extracted[name] ? extracted[name].digits : [];
-    for (const d of list) flatCrops.push({ name, crop: d.crop });
+    for (const d of list) flatCrops.push({ name, ...d });
   }
   let ocr = { available: false, reason: 'OCR desativado' };
   if (runOcr && flatCrops.length > 0) {
     try {
       const predictions = await classifyDigitCrops(flatCrops.map(f => f.crop));
-      ocr = assembleOcrReading(extracted, flatCrops, predictions);
+      ocr = worker.assembleOcrReading(extracted, flatCrops, predictions);
     } catch (err) {
       ocr = { available: false, reason: err && err.message ? err.message : String(err) };
     }
