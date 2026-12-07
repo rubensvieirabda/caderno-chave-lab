@@ -1,0 +1,23 @@
+{
+  "name": "mnist-digits-mlp",
+  "path": "public/models/mnist-digits.onnx",
+  "sha256": "7e7b561fd8e8b857c5572f765e67678ce2cbf84acccb719c00175bf52ffbccca",
+  "size_bytes": 407407,
+  "architecture": "784-128-relu-10-softmax",
+  "input": "float32[batch,784] in [0,1], tinta=1, 28x28 centralizado",
+  "output": "float32[batch,10] probabilidades",
+  "training": {
+    "dataset": "MNIST (train 60000 / test 10000)",
+    "epochs": 14,
+    "batch": 128,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "augment_probability": 0.6,
+    "seed": 20261207
+  },
+  "accuracy": {
+    "mnist_test": 0.9821,
+    "mnist_test_augmented": 0.9569
+  },
+  "license": "MNIST: CC BY-SA 3.0 (Yann LeCun); pesos treinados neste repo: MIT"
+}
