@@ -118,7 +118,7 @@
       animation: perspectiveAlign 1.6s ease-in-out infinite;
     }
 
-    /* Folha limpa A4 para impressao do molde de 4 quadrantes */
+    /* Folha limpa A4 para impressao do molde pautado */
     #print-molde-a4 {
       display: none;
     }
@@ -144,7 +144,7 @@
         font-family: 'Fira Code', Consolas, monospace;
         color: #000000;
       }
-      .a4-quad-cell {
+      .a4-writing-area {
         border: 1.5px dashed #334155;
         position: relative;
         background-image: repeating-linear-gradient(
@@ -194,7 +194,7 @@
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v7H6v-7z" />
             </svg>
-            <span>Imprimir Molde A4 (4 Quadrantes)</span>
+            <span>Imprimir Folha A4</span>
           </button>
 
           <button
@@ -246,7 +246,7 @@
               [01] Catalogo de Exercicios - Metodo da Chave
             </h2>
             <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
-              Selecione um exercicio abaixo, arme e resolva no caderno fisico e clique em "Iniciar Esteira" para submeter o quadrante da folha.
+              Selecione um exercicio abaixo, arme e resolva no caderno fisico e clique em "Iniciar Esteira" para enviar a foto da folha.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -279,7 +279,7 @@
       </div>
     </section>
 
-    <!-- ==================== ETAPA 02: CAPTURA E SELECAO DE QUADRANTE (ROI) ==================== -->
+    <!-- ==================== ETAPA 02: CAPTURA E SELECAO DA AREA (ROI) ==================== -->
     <section id="stage-2" class="hidden space-y-5">
       <div class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 sm:p-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -299,7 +299,7 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <!-- Coluna Esquerda: Upload + Controles de Quadrante -->
+        <!-- Coluna Esquerda: Upload e selecao da area -->
         <div class="lg:col-span-4 space-y-4">
           <!-- Dropzone com validacao de Magic Bytes -->
           <div class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 space-y-3">
@@ -355,25 +355,19 @@
                 Gerar Folha Simulada (2 Calculos na Pagina)
               </button>
               <p class="mt-1.5 text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                Desenha dinamicamente uma pagina pautada com 2 calculos manuscritos (Q1 = exercicio atual, Q2 = calculo extra) e exporta PNG real para testar toda a esteira.
+                Desenha dinamicamente uma pagina pautada com 2 calculos manuscritos (exercicio atual e calculo extra) e exporta PNG real para testar toda a esteira.
               </p>
             </div>
           </div>
 
-          <!-- Painel de Selecao Rapida de Quadrante / Blocos Detectados -->
+          <!-- Selecao da area e blocos detectados -->
           <div class="bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-4 space-y-3">
             <div class="flex items-center justify-between text-xs font-bold">
-              <span>[ROI] SELECAO DE QUADRANTE</span>
+              <span>AREA DA CONTA</span>
               <span id="roi-selected-badge" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px]">NENHUM</span>
             </div>
 
-            <div class="grid grid-cols-3 gap-1.5 text-xs">
-              <button type="button" data-quad="Q1" class="quad-btn px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">[Q1]</button>
-              <button type="button" data-quad="Q2" class="quad-btn px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">[Q2]</button>
-              <button type="button" data-quad="Q3" class="quad-btn px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">[Q3]</button>
-              <button type="button" data-quad="Q4" class="quad-btn px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">[Q4]</button>
-              <button type="button" data-quad="FULL" class="quad-btn col-span-2 px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Folha Inteira</button>
-            </div>
+            <button id="btn-select-full-sheet" type="button" class="w-full px-2 py-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs">Selecionar folha inteira</button>
 
             <!-- Blocos detectados automaticamente -->
             <div class="pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -507,19 +501,19 @@
             <!-- <svg> criado programaticamente via DOM -->
           </div>
 
-          <!-- Legenda dos 4 Quadrantes -->
+          <!-- Legenda dos setores da conta -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
             <div class="p-1.5 rounded border border-sky-400/60 bg-sky-500/10 text-sky-900 dark:text-sky-300">
-              [Q-TL] DIVIDENDO
+              DIVIDENDO
             </div>
             <div class="p-1.5 rounded border border-violet-400/60 bg-violet-500/10 text-violet-900 dark:text-violet-300">
-              [Q-TR] DIVISOR
+              DIVISOR
             </div>
             <div class="p-1.5 rounded border border-emerald-400/60 bg-emerald-500/10 text-emerald-900 dark:text-emerald-300">
-              [Q-BR] QUOCIENTE
+              QUOCIENTE
             </div>
             <div class="p-1.5 rounded border border-amber-400/60 bg-amber-500/10 text-amber-900 dark:text-amber-300">
-              [Q-BL] CASCATA
+              CASCATA
             </div>
           </div>
 
@@ -537,7 +531,7 @@
             <div>
               <span class="text-[11px] font-bold text-slate-500">[CONTRATO_ESTRITO :: REGEX ^[0-9,]*$]</span>
               <h3 class="text-sm font-bold text-slate-900 dark:text-white">
-                Calibragem Numerica dos Quadrantes (<span id="s4-qexpr">---</span>)
+                Calibragem Numerica (<span id="s4-qexpr">---</span>)
               </h3>
             </div>
             <button type="button" data-goto-stage="2" class="px-2.5 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
@@ -571,30 +565,33 @@
             [SEC] Conteudo nao-matematico rejeitado pelo contrato estrito
           </div>
 
+          <p class="text-xs text-slate-600 dark:text-slate-400">Confira o quociente e transcreva os demais valores da folha. Na cascata, registre os passos visíveis e deixe o produto em branco quando não houver subtração escrita.</p>
+          <p id="cal-validation" role="alert" class="hidden text-xs font-semibold text-rose-700 dark:text-rose-300"></p>
+
           <!-- Toggle Geometria da Chave -->
           <div class="flex items-center justify-between p-2.5 rounded border border-slate-200 dark:border-slate-800 text-xs">
             <label for="cal-has-chave" class="font-medium cursor-pointer">
-              Geometria da Chave em "L" detectada na folha
+              Chave em "L" visível na folha
             </label>
-            <input id="cal-has-chave" type="checkbox" checked class="w-4 h-4 rounded" />
+            <input id="cal-has-chave" type="checkbox" class="w-4 h-4 rounded" />
           </div>
 
           <!-- Campos dos 4 Setores Principais -->
           <div class="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <label for="cal-dividend" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Dividendo (lido)</label>
+              <label for="cal-dividend" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Dividendo</label>
               <input id="cal-dividend" type="text" data-strict-math="true" placeholder="Ex: 4120" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
             </div>
             <div>
-              <label for="cal-divisor" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Divisor (lido)</label>
+              <label for="cal-divisor" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Divisor</label>
               <input id="cal-divisor" type="text" data-strict-math="true" placeholder="Ex: 4" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
             </div>
             <div>
-              <label for="cal-quotient" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Quociente (lido)</label>
+              <label for="cal-quotient" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Quociente</label>
               <input id="cal-quotient" type="text" data-strict-math="true" placeholder="Ex: 1030" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
             </div>
             <div>
-              <label for="cal-remainder" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Resto Final (lido)</label>
+              <label for="cal-remainder" class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Resto Final</label>
               <input id="cal-remainder" type="text" data-strict-math="true" placeholder="Ex: 0" class="w-full px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0d1117] font-mono text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/40" />
             </div>
           </div>
@@ -632,7 +629,7 @@
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span id="diag-status-badge" class="px-2 py-0.5 rounded font-bold">[OK] CHAVE_COMPLETA</span>
               <span id="diag-qcode" class="font-semibold opacity-80">N1-Q01</span>
-              <span id="diag-saved-badge" class="text-[11px] opacity-80">[LOCALSTORAGE::SALVO]</span>
+              <span id="diag-saved-badge" class="text-[11px] opacity-80"></span>
             </div>
             <h2 id="diag-title" class="mt-2 text-lg font-bold">Titulo do Diagnostico</h2>
             <p id="diag-guidance" class="mt-1 text-xs leading-relaxed opacity-95"></p>
@@ -683,7 +680,7 @@
         <div class="lg:col-span-6 bg-white dark:bg-[#161b22] border border-slate-300 dark:border-slate-700 rounded-lg p-5 space-y-4">
           <div class="flex items-center justify-between text-xs border-b border-slate-200 dark:border-slate-800 pb-2">
             <span class="font-bold">[AUDITORIA] TENTATIVA CALIBRADA + VETOR</span>
-            <span id="diag-quadrant-tag" class="text-[11px] text-slate-500">ROI: Q1</span>
+            <span id="diag-roi-tag" class="text-[11px] text-slate-500">ROI: --</span>
           </div>
 
           <!-- Decomposicao da Similaridade S -->
@@ -701,7 +698,7 @@
 
           <!-- Miniatura SVG Vetorial Persistida -->
           <div>
-            <p class="text-[11px] font-bold text-slate-500 uppercase mb-2">Registro Vetorial Salvo (Zero-Retention)</p>
+            <p class="text-[11px] font-bold text-slate-500 uppercase mb-2">Registro Vetorial da Folha</p>
             <div id="diag-vector-thumb" class="h-36 rounded border border-slate-300 dark:border-slate-700 vector-grid-bg flex items-center justify-center overflow-hidden">
               <!-- Miniatura SVG -->
             </div>
@@ -746,12 +743,12 @@
     </div>
   </div>
 
-  <!-- ==================== MOLDE A4 PARA IMPRESSAO (4 QUADRANTES + FIDUCIAIS) ==================== -->
+  <!-- ==================== FOLHA PAUTADA A4 PARA IMPRESSAO ==================== -->
   <section id="print-molde-a4">
     <div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:10px;">
       <div>
-        <div style="font-size:14px; font-weight:700;">CADERNO CHAVE LAB :: MOLDE A4 (4 QUADRANTES)</div>
-        <div style="font-size:10px; color:#334155;">Arme uma conta por quadrante. Mantenha os marcadores fiduciais (+) visiveis ao fotografar.</div>
+        <div style="font-size:14px; font-weight:700;">CADERNO CHAVE LAB :: FOLHA PAUTADA A4</div>
+        <div style="font-size:10px; color:#334155;">Use a area pautada para armar suas contas. Mantenha os marcadores fiduciais (+) visiveis ao fotografar.</div>
       </div>
       <div style="font-size:10px; text-align:right;">
         <div>DATA: ____/____/______</div>
@@ -766,20 +763,7 @@
       <div style="position:absolute; bottom:0; left:0; font-size:20px; font-weight:700; line-height:1;">+</div>
       <div style="position:absolute; bottom:0; right:0; font-size:20px; font-weight:700; line-height:1;">+</div>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:10px; height:100%;">
-        <div class="a4-quad-cell" style="padding:8px;">
-          <div style="font-size:11px; font-weight:700; background:#fff; display:inline-block; padding:1px 5px; border:1px solid #000;">[Q1] CODIGO: ________</div>
-        </div>
-        <div class="a4-quad-cell" style="padding:8px;">
-          <div style="font-size:11px; font-weight:700; background:#fff; display:inline-block; padding:1px 5px; border:1px solid #000;">[Q2] CODIGO: ________</div>
-        </div>
-        <div class="a4-quad-cell" style="padding:8px;">
-          <div style="font-size:11px; font-weight:700; background:#fff; display:inline-block; padding:1px 5px; border:1px solid #000;">[Q3] CODIGO: ________</div>
-        </div>
-        <div class="a4-quad-cell" style="padding:8px;">
-          <div style="font-size:11px; font-weight:700; background:#fff; display:inline-block; padding:1px 5px; border:1px solid #000;">[Q4] CODIGO: ________</div>
-        </div>
-      </div>
+      <div class="a4-writing-area" style="height:100%;"></div>
     </div>
   </section>
 
@@ -1532,7 +1516,7 @@
     }
 
     self.onmessage = async function (event) {
-      const { rawBytesBuffer, rgbaBuffer, width, height, quadrantLabel, assetBase } = event.data;
+      const { rawBytesBuffer, rgbaBuffer, width, height, roiLabel, assetBase } = event.data;
       const rawBytes = new Uint8Array(rawBytesBuffer);
       const rgba = new Uint8ClampedArray(rgbaBuffer);
 
@@ -1579,7 +1563,7 @@
           type: 'progress',
           percent: 48,
           stage: 'ROI',
-          log: '[ROI] Isolando quadrante ' + quadrantLabel + ' e removendo pautas horizontais / ruido...'
+          log: '[ROI] Isolando area ' + roiLabel + ' e removendo pautas horizontais / ruido...'
         });
         const { cleaned, removedLinePixels, noiseRemoved } = removeRuledLinesAndNoise(binary, width, height);
         await sleep(380);
@@ -2128,8 +2112,10 @@
       function saveSession(sessionObj) {
         try {
           localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionObj));
+          return true;
         } catch (err) {
           console.error('Erro ao gravar sessao localStorage:', err);
+          return false;
         }
       }
 
@@ -2155,6 +2141,7 @@
         // Etapa 04 (Zero-Retention: apenas polilinhas JSON + setores)
         vectorArtifact: null,
         cascadeDraft: [],
+        calibrationSimulated: false,
         // Etapa 05
         lastDiagnostic: null
       };
@@ -2190,7 +2177,7 @@
 
       const STAGE_LABELS = [
         { num: 1, tag: '[01] EXERCICIO' },
-        { num: 2, tag: '[02] QUADRANTE' },
+        { num: 2, tag: '[02] CAPTURA' },
         { num: 3, tag: '[03] PROCESSAMENTO' },
         { num: 4, tag: '[04] CALIBRAGEM' },
         { num: 5, tag: '[05] DIAGNOSTICO' }
@@ -2491,12 +2478,12 @@
           // Executa deteccao automatica de blocos de tinta (Connected Components em grade)
           appState.detectedBlocks = detectInkBlocks(off);
 
-          // Seleciona automaticamente o Bloco #1 ou Q1
+          // Seleciona o primeiro bloco ou usa a folha inteira.
           if (appState.detectedBlocks.length > 0) {
             const b = appState.detectedBlocks[0];
             appState.roi = { x: b.x, y: b.y, w: b.w, h: b.h, label: b.label };
           } else {
-            appState.roi = { x: 0, y: 0, w: Math.round(w / 2), h: Math.round(h / 2), label: 'Q1' };
+            appState.roi = { x: 0, y: 0, w, h, label: 'Folha inteira' };
           }
 
           document.getElementById('canvas-placeholder').classList.add('hidden');
@@ -2692,7 +2679,7 @@
       function renderDetectedBlocksButtons() {
         const container = document.getElementById('detected-blocks-list');
         if (appState.detectedBlocks.length === 0) {
-          container.innerHTML = '<span class="text-[11px] text-slate-400">Nenhum bloco isolado automaticamente. Use Q1-Q4 ou arraste no preview.</span>';
+          container.innerHTML = '<span class="text-[11px] text-slate-400">Nenhum bloco isolado automaticamente. Arraste sobre a conta ou use a folha inteira.</span>';
           return;
         }
         container.innerHTML = appState.detectedBlocks.map((b, idx) => {
@@ -2714,22 +2701,13 @@
         });
       }
 
-      function selectPresetQuadrant(quad) {
+      function selectFullSheet() {
         if (!appState.loadedImage) {
-          showToast('info', '[INFO] Carregue ou gere uma folha antes de selecionar um quadrante.');
+          showToast('info', '[INFO] Carregue ou gere uma folha antes de selecionar a area.');
           return;
         }
-        const w = appState.loadedImage.width;
-        const h = appState.loadedImage.height;
-        const halfW = Math.round(w / 2);
-        const halfH = Math.round(h / 2);
-
-        if (quad === 'Q1') appState.roi = { x: 16, y: 16, w: halfW - 24, h: halfH - 24, label: 'Q1' };
-        else if (quad === 'Q2') appState.roi = { x: halfW + 8, y: 16, w: halfW - 24, h: halfH - 24, label: 'Q2' };
-        else if (quad === 'Q3') appState.roi = { x: 16, y: halfH + 8, w: halfW - 24, h: halfH - 24, label: 'Q3' };
-        else if (quad === 'Q4') appState.roi = { x: halfW + 8, y: halfH + 8, w: halfW - 24, h: halfH - 24, label: 'Q4' };
-        else appState.roi = { x: 0, y: 0, w, h, label: 'FOLHA_INTEIRA' };
-
+        const { width: w, height: h } = appState.loadedImage;
+        appState.roi = { x: 0, y: 0, w, h, label: 'Folha inteira' };
         renderDetectedBlocksButtons();
         drawRoiCanvas();
       }
@@ -2788,7 +2766,7 @@
       }
 
       /**
-       * Desenha uma folha de caderno realista com 2 calculos manuscritos (Q1 e Q2),
+       * Desenha uma folha de caderno realista com 2 calculos manuscritos,
        * linhas pautadas e marcadores fiduciais, gerando um PNG real.
        */
       function generateSimulatedNotebookSheet() {
@@ -2820,17 +2798,6 @@
         ctx.moveTo(56, 20);
         ctx.lineTo(56, 580);
         ctx.stroke();
-
-        // Divisoria sutil de quadrantes
-        ctx.strokeStyle = '#dbe4ee';
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(450, 26);
-        ctx.lineTo(450, 574);
-        ctx.moveTo(26, 310);
-        ctx.lineTo(874, 310);
-        ctx.stroke();
-        ctx.setLineDash([]);
 
         // Marcadores fiduciais (+) nos 4 cantos
         ctx.fillStyle = '#1e293b';
@@ -2869,7 +2836,7 @@
         };
 
         const drawChaveCalc = (ox, oy, label, calcTree) => {
-          // Etiqueta pequena do quadrante
+          // Identificacao da conta
           drawHandText(label, ox, oy - 12, 14);
 
           const leftColX = ox + 10;
@@ -2902,22 +2869,22 @@
           drawHandText(calcTree.expectedQuotient, chaveX + 12, topY + 38, 22);
         };
 
-        // Q1: Exercicio atual
-        drawChaveCalc(82, 74, `[Q1] ${q.id}`, tree);
+        // Exercicio atual
+        drawChaveCalc(82, 74, `${q.id}`, tree);
 
-        // Q2: Segundo calculo independente na mesma folha (para demonstrar ROI)
+        // Segundo calculo independente na mesma folha (para demonstrar ROI)
         const distractionTree = generateExpectedChaveTree({
           id: 'EXTRA',
           dividend: '96',
           divisor: '3',
           mode: 'euclidean'
         });
-        drawChaveCalc(492, 74, '[Q2] EXTRA', distractionTree);
+        drawChaveCalc(492, 74, 'EXTRA', distractionTree);
 
         c.toBlob(blob => {
           if (blob) {
             handleIncomingBlob(blob, `folha_simulada_${q.id}.png`);
-            showToast('ok', `[OK] Folha simulada gerada com 2 calculos (Q1: ${q.id} e Q2: 96 : 3). Selecione o bloco ou quadrante desejado.`);
+            showToast('ok', `[OK] Folha simulada gerada com 2 calculos (${q.id} e 96 : 3). Selecione ou contorne a conta desejada.`);
           }
         }, 'image/png');
       }
@@ -2950,7 +2917,7 @@
           tag.textContent = stage === 'CV' ? '[CV] OTSU_BINARIZACAO' : '[ROI] PERSPECTIVA_E_PAUTAS';
           caption.textContent = stage === 'CV'
             ? 'Alinhando malha de 4 vertices e calculando limiar Otsu'
-            : 'Recortando quadrante ROI e filtrando linhas pautadas';
+            : 'Recortando a area selecionada e filtrando linhas pautadas';
           container.innerHTML = `
             <svg viewBox="0 0 260 150" class="w-full h-full max-w-[280px]">
               <polygon points="36,24 224,18 242,132 18,126" fill="none" stroke="#0284c7" stroke-width="1.8" stroke-dasharray="4 3" class="anim-persp" />
@@ -3047,7 +3014,7 @@
         // Copia dos bytes originais para transferir ao Worker
         const rawCopy = appState.loadedRawBytes.slice().buffer;
         const rgbaCopy = roiImageData.data.slice().buffer;
-        const quadrantLabel = r.label;
+        const roiLabel = r.label;
 
         // Descarta imediatamente referencias da imagem na main thread (Zero-Retention)
         roiImageData.data.fill(0);
@@ -3092,7 +3059,7 @@
 
             appState.vectorArtifact = {
               ...msg.payload,
-              quadrantLabel
+              roiLabel
             };
             prepareCalibrationStage();
             goToStage(4);
@@ -3114,7 +3081,7 @@
             rgbaBuffer: rgbaCopy,
             width: rw,
             height: rh,
-            quadrantLabel,
+            roiLabel,
             assetBase
           },
           [rawCopy, rgbaCopy]
@@ -3261,6 +3228,9 @@
         if (!tree) return;
         document.getElementById('sec-contract-log').classList.add('hidden');
 
+        appState.calibrationSimulated = true;
+        document.getElementById('cal-validation').classList.add('hidden');
+
         if (mode === 'complete') {
           document.getElementById('cal-has-chave').checked = true;
           document.getElementById('cal-dividend').value = tree.normDividend;
@@ -3349,18 +3319,14 @@
         document.getElementById('sec-contract-log').classList.add('hidden');
         renderVectorViewer();
 
-        // Pre-popula com geometria detectada e campos limpos para edicao ou simulacao rapida.
-        // O quociente so e preenchido quando o OCR local tem confianca suficiente.
-        document.getElementById('cal-has-chave').checked = true;
-        document.getElementById('cal-dividend').value = appState.activeTree.normDividend;
-        document.getElementById('cal-divisor').value = appState.activeTree.normDivisor;
+        appState.calibrationSimulated = false;
+        document.getElementById('cal-validation').classList.add('hidden');
+        document.getElementById('cal-has-chave').checked = !!art.sectors.chaveGeometryDetected;
+        document.getElementById('cal-dividend').value = '';
+        document.getElementById('cal-divisor').value = '';
         document.getElementById('cal-quotient').value = quotientAuto ? quotientReading.text : '';
         document.getElementById('cal-remainder').value = '';
-        appState.cascadeDraft = appState.activeTree.steps.map(s => ({
-          partialDividend: s.partialDividend,
-          subtractedProduct: '',
-          partialRemainder: ''
-        }));
+        appState.cascadeDraft = [{ partialDividend: '', subtractedProduct: '', partialRemainder: '' }];
         renderCascadeEditor();
       }
 
@@ -3394,6 +3360,31 @@
       // =========================================================================
       // 10. ETAPA 05: DIAGNOSTICO DETERMINISTICO E PERSISTENCIA NA SESSAO
       // =========================================================================
+      function validateCalibration(extracted) {
+        const isNumber = value => /^\d+(,\d+)?$/.test(value);
+        const required = [
+          ['dividendo', extracted.dividend],
+          ['divisor', extracted.divisor],
+          ['quociente', extracted.quotient],
+          ['resto final', extracted.finalRemainder]
+        ];
+        const invalid = required.filter(([, value]) => !isNumber(value));
+        if (invalid.length) {
+          return 'Preencha com números: ' + invalid.map(([label]) => label).join(', ') + '.';
+        }
+
+        const incompleteStep = extracted.cascadeSteps.findIndex(step =>
+          !isNumber(step.partialDividend) ||
+          !isNumber(step.partialRemainder) ||
+          (step.subtractedProduct !== '' && !isNumber(step.subtractedProduct))
+        );
+        if (incompleteStep !== -1) {
+          return 'Confira o dividendo parcial, o produto e o resto no passo ' +
+            (incompleteStep + 1) + '. Remova a linha se esse passo não aparece na folha.';
+        }
+        return '';
+      }
+
       function runDeterministicEvaluation() {
         const q = appState.activeQuestion;
         const tree = appState.activeTree;
@@ -3413,28 +3404,41 @@
           }))
         };
 
+        const validation = document.getElementById('cal-validation');
+        const problem = validateCalibration(extracted);
+        validation.textContent = problem;
+        validation.classList.toggle('hidden', !problem);
+        if (problem) return;
+
         const diag = evaluateChaveAttempt(tree, extracted);
         appState.lastDiagnostic = { diag, extracted };
 
-        // Persiste na sessao localStorage (apenas JSON matematico + polilinhas leves, zero imagem)
-        const compactPolylines = art.polylines.slice(0, 90);
-        const record = {
-          attemptId: generateUuid(),
-          sessionToken: session.sessionToken,
-          questionId: q.id,
-          status: diag.status,
-          structuralSimilarity: diag.structuralSimilarity,
-          divergenceStep: diag.divergenceStep,
-          feedbackCode: diag.feedbackCode,
-          quadrantSelected: art.quadrantLabel,
-          extractedMath: extracted,
-          vectorPaths: compactPolylines,
-          createdAt: new Date().toISOString()
-        };
-        session.attempts.push(record);
-        saveSession(session);
-        updateHeader();
+        let saveBadge = 'Simulação · fora do histórico';
+        if (!appState.calibrationSimulated) {
+          const record = {
+            attemptId: generateUuid(),
+            sessionToken: session.sessionToken,
+            questionId: q.id,
+            status: diag.status,
+            structuralSimilarity: diag.structuralSimilarity,
+            divergenceStep: diag.divergenceStep,
+            feedbackCode: diag.feedbackCode,
+            quadrantSelected: art.roiLabel,
+            extractedMath: extracted,
+            vectorPaths: art.polylines.slice(0, 90),
+            createdAt: new Date().toISOString()
+          };
+          const updatedSession = { ...session, attempts: [...session.attempts, record] };
+          if (saveSession(updatedSession)) {
+            session = updatedSession;
+            updateHeader();
+            saveBadge = 'Tentativa salva';
+          } else {
+            saveBadge = 'Falha ao salvar a tentativa';
+          }
+        }
 
+        document.getElementById('diag-saved-badge').textContent = saveBadge;
         renderDiagnosticStage(q, tree, art, extracted, diag);
         goToStage(5);
       }
@@ -3496,7 +3500,7 @@
         `).join('');
 
         // Auditoria da Tentativa
-        document.getElementById('diag-quadrant-tag').textContent = `ROI: ${art.quadrantLabel}`;
+        document.getElementById('diag-roi-tag').textContent = `ROI: ${art.roiLabel}`;
         document.getElementById('diag-similarity-breakdown').innerHTML = `
           <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Geometria Chave (0.25): <strong>${diag.breakdown.sGeometry.toFixed(3)}</strong></div>
           <div class="p-2 rounded border border-slate-200 dark:border-slate-800">Armacao D/d (0.15): <strong>${diag.breakdown.sSetup.toFixed(3)}</strong></div>
@@ -3602,7 +3606,7 @@
           btn.addEventListener('click', () => goToStage(Number(btn.getAttribute('data-goto-stage'))));
         });
 
-        // Etapa 02: Dropzone + Input + Folha Simulada + Quadrantes
+        // Etapa 02: Upload, folha simulada e selecao da area
         const dropzone = document.getElementById('dropzone');
         const fileInput = document.getElementById('file-input');
         const cameraPanel = document.getElementById('camera-panel');
@@ -3680,9 +3684,7 @@
 
         document.getElementById('btn-simulate-sheet').addEventListener('click', generateSimulatedNotebookSheet);
 
-        document.querySelectorAll('[data-quad]').forEach(btn => {
-          btn.addEventListener('click', () => selectPresetQuadrant(btn.getAttribute('data-quad')));
-        });
+        document.getElementById('btn-select-full-sheet').addEventListener('click', selectFullSheet);
 
         // Selecao manual arrastavel (ROI) e clique em bloco no Canvas (mouse + touch via Pointer Events)
         const roiCanvas = document.getElementById('roi-canvas');

@@ -21,7 +21,7 @@
 O **Caderno Chave Lab** guia o estudante em uma esteira de 5 etapas:
 
 1. **Catálogo** — escolhe um exercício (28 questões, 7 níveis).
-2. **Captura** — envia/arrasta a foto da folha **ou usa a câmera do dispositivo** e seleciona o quadrante (ROI).
+2. **Captura** — envia/arrasta a foto da folha **ou usa a câmera do dispositivo** e escolhe um bloco detectado, recorta a conta em qualquer ponto da foto ou seleciona a folha inteira.
 3. **Pipeline seguro (Web Worker)** — sanitização (magic bytes), binarização/visão computacional, vetorização e preparação para avaliação.
 4. **Calibragem visual** — leitura automática local dos dígitos (ONNX/WASM) e conferência/ajuste dos campos detectados (contrato estrito de entrada matemática).
 5. **Diagnóstico** — avaliação determinística com gabarito oficial, semelhança estrutural e feedback pedagógico.
@@ -34,7 +34,7 @@ O **Caderno Chave Lab** guia o estudante em uma esteira de 5 etapas:
 - 🧮 **Motor determinístico** da chave: gabarito gerado por aritmética inteira/BigInt (sem float), com testes automatizados.
 - 🗃️ **Catálogo em SQLite (WASM)** gerado no build a partir de `content/catalog.json` (fonte única de verdade).
 - 🧵 **Processamento em Web Worker** para manter a UI responsiva.
-- 🖨️ **Molde A4 (4 quadrantes)** imprimível para organizar a folha do caderno.
+- 🖨️ **Folha pautada A4** imprimível com área livre para os cálculos.
 - 🌗 **Tema claro/escuro**.
 - 📦 **Build reprodutível** (hash do `dist/` verificado com `npm run verify`).
 
