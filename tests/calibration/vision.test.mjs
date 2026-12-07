@@ -73,13 +73,20 @@ test('calibragem 001: ROI e chave em L em foto real de caderno', { skip }, async
   assert.equal(Object.values(r.checks).every(Boolean), true, 'todos os checks do runner devem passar');
 });
 
-test('calibragem 002: seleciona a conta inteira e le o quociente com a chave inclinada', {
+test('calibragem 002: le todos os campos da auditoria com a chave inclinada', {
   skip: fs.existsSync(INCLINED_IMAGE) ? false : 'foto local 002.jpeg ausente'
 }, async () => {
   const result = await runCalibration({ imagePath: INCLINED_IMAGE, silent: true });
   assert.equal(result.sectors.method, 'L-lines');
   assert.equal(result.sectors.chaveGeometryDetected, true);
-  assert.equal(result.ocr.sectors.quotient.text, '42');
-  assert.ok(result.ocr.sectors.quotient.confidence >= 0.78);
+  assert.equal(result.ocr.available, true);
+  for (const [name, expected] of Object.entries({ dividend: '84', divisor: '2', quotient: '42' })) {
+    const reading = result.ocr.sectors[name];
+    assert.equal(reading.text, expected, name);
+    assert.ok(reading.confidence >= 0.78, `${name}: confiança ${reading.confidence}`);
+  }
   assert.deepEqual(Array.from(result.ocr.cascadeRows, row => row.text), ['8', '04', '4', '0']);
+  for (const row of result.ocr.cascadeRows) {
+    assert.ok(row.confidence >= 0.78, `linha ${row.text}: confiança ${row.confidence}`);
+  }
 });

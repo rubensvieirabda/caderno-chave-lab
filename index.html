@@ -1240,7 +1240,6 @@
       const rh = rect.y1 - rect.y0;
       const minArea = Math.max(10, Math.round(rw * rh * 0.0008));
       const minH = Math.max(6, Math.round(rh * 0.06));
-        const maxH = rh;
       // Restos finos das hastes da chave encostados na borda do recorte.
       const isEdgeSliver = c => {
         const nearLeft = c.minX <= rect.x0 + 1;
@@ -1254,7 +1253,6 @@
       return components.filter(c =>
         c.area >= minArea &&
         c.h >= minH &&
-        c.h <= maxH &&
         c.w <= rw * 0.92 && c.w <= c.h * 1.25 &&
         !isEdgeSliver(c)
       );
@@ -1276,7 +1274,7 @@
           const maxH = Math.max(grp.maxY - grp.minY, c.maxY - c.minY) + 1;
           const minH = Math.min(grp.maxY - grp.minY, c.maxY - c.minY) + 1;
           const unionW = Math.max(grp.maxX, c.maxX) - Math.min(grp.minX, c.minX) + 1;
-          const maxGap = Math.max(2, Math.round(maxH * 0.20));
+          const maxGap = Math.max(2, Math.round(minH * 0.12));
           if (
             gapX <= maxGap &&
             overlapY >= minH * 0.40 &&
@@ -1347,7 +1345,7 @@
       }
 
       const scale = OCR_INNER_SIZE / Math.max(bw, bh);
-      const nw = Math.max(1, Math.min(OCR_INNER_SIZE, Math.round(bw * scale)));
+      const nw = Math.max(1, Math.min(OCR_INNER_SIZE, Math.round(bw * scale * 1.30)));
       const nh = Math.max(1, Math.min(OCR_INNER_SIZE, Math.round(bh * scale)));
       const out = new Float32Array(784);
       const ox = (28 - nw) >> 1;
@@ -1367,7 +1365,16 @@
           out[(oy + ty) * 28 + (ox + tx)] = n ? sum / n : 0;
         }
       }
-      return recenterDigitByMass(out);
+      // Reforça a tinta dos traços finos da foto antes de centralizar o dígito.
+      const reinforced = out.slice();
+      for (let y = 1; y < 27; y++) {
+        for (let x = 1; x < 27; x++) {
+          const i = y * 28 + x;
+          const neighbor = Math.max(out[i - 1], out[i + 1], out[i - 28], out[i + 28]);
+          reinforced[i] = Math.max(out[i], neighbor * 0.5);
+        }
+      }
+      return recenterDigitByMass(reinforced);
     }
 
     function extractSectorDigits(mask, width, height, sectors) {
