@@ -1,0 +1,12 @@
+{
+  "id": "001",
+  "source": "prints-calibragem/001.jpeg",
+  "kind": "notebook_photo",
+  "lighting": "everyday_indoor_low",
+  "notes": "Foto real de caderno; usuario refez com caneta nesta versao, mas o produto nao deve exigir caneta reforcada nem boa luz.",
+  "expected": {
+    "result": "42",
+    "operation_hint": "divisao no metodo da chave (ground truth parcial informado pelo usuario)"
+  },
+  "status": "baseline"
+}
