@@ -104,6 +104,16 @@ caderno-chave-lab/
 - **Critério:** dois builds seguidos geram o mesmo SHA-256 do `.db`.
 
 ### Fase D: Modelo ONNX com proveniência (2 a 5 dias, maior risco)
+
+> **Status (protótipo atual):** implementado pelo caminho D2 em `ml/train_digits.py`
+> (MLP `784-128-10`, MNIST, seed `20261207`). O artefato
+> `public/models/mnist-digits.onnx` é versionado com SHA-256 em
+> `models/mnist-digits.onnx.sha256`; `scripts/verify-model.mjs` barra o build se
+> o hash divergir. A inferência no navegador usa ORT Web/WASM single-thread com
+> artefatos locais. Validação real: `001.jpeg` (`84 ÷ 2`) lê `84`, `2` e `42`
+> (confiança `0.82` no runner e `0.86` no Chrome headless); fixtures MNIST
+> marcam 19/20 e o teste exige >= 18/20.
+
 Escolher um caminho:
 - **D1 (rápido):** usar um modelo MNIST/EMNIST público com licença compatível, converter e quantizar para INT8 uma vez, **versionar o `.onnx` no repo** (180 a 450 KB cabem sem Git LFS) com `MODEL_CARD.md` e SHA-256.
 - **D2 (completo):** pipeline `ml/` em Python com seeds fixas, `requirements.lock`, export ONNX e quantização. O treino não roda no deploy; roda manualmente e o artefato resultante é versionado. Treino de rede neural raramente é bit a bit reprodutível, então a reprodutibilidade do **site** vem de versionar o artefato e checar o hash.
