@@ -53,6 +53,19 @@ test('calibragem 001: ROI e chave em L em foto real de caderno', { skip }, async
     assert.ok(ink > 0, `setor ${name} ficou vazio`);
   }
 
+  // OCR local: le a conta inteira da foto (84 / 2 = 42) sem digitacao manual.
+  assert.equal(r.ocr.available, true, 'OCR local deveria estar disponivel com o modelo versionado');
+  assert.equal(r.ocr.sectors.dividend.candidateCount, 2, 'dividendo deveria ter 2 digitos');
+  assert.equal(r.ocr.sectors.divisor.candidateCount, 1, 'divisor deveria ter 1 digito');
+  assert.equal(r.ocr.sectors.quotient.candidateCount, 2, 'quociente deveria ter 2 digitos');
+  assert.equal(r.ocr.sectors.dividend.text, '84');
+  assert.equal(r.ocr.sectors.divisor.text, '2');
+  assert.equal(r.ocr.sectors.quotient.text, '42');
+  assert.ok(
+    r.ocr.sectors.quotient.confidence >= 0.78,
+    `confianca do quociente abaixo do limiar: ${r.ocr.sectors.quotient.confidence}`
+  );
+
   // Contrato de traceabilidade: o relatorio deve expor o metodo e a geometria.
   assert.equal(r.checks.chaveGeometryDetected, true);
   assert.equal(r.checks.methodIsLLines, true);

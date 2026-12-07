@@ -26,7 +26,7 @@ function readIndexHtml() {
   return fs.readFileSync(INDEX_PATH, 'utf8');
 }
 
-function extractWorkerSource(html) {
+export function extractWorkerSource(html) {
   const start = html.indexOf(WORKER_MARKER);
   if (start < 0) throw new Error('vision-worker-source nao encontrado em index.html');
   const from = start + WORKER_MARKER.length;
@@ -56,7 +56,7 @@ function extractFunction(html, name) {
   return html.slice(start, end);
 }
 
-function loadWorkerFunctions(workerSource) {
+export function loadWorkerFunctions(workerSource) {
   const context = vm.createContext({
     console,
     setTimeout,
@@ -64,7 +64,7 @@ function loadWorkerFunctions(workerSource) {
     self: { postMessage() {} }
   });
   vm.runInContext(workerSource, context, { filename: 'vision-worker-source.js' });
-  const names = ['computeOtsuBinary', 'removeRuledLinesAndNoise', 'tracePolylines', 'calibrateSectors'];
+  const names = ['computeOtsuBinary', 'removeRuledLinesAndNoise', 'tracePolylines', 'calibrateSectors', 'extractSectorDigits', 'ocrSectorRects', 'collectInkComponents', 'filterDigitComponents', 'groupDigitComponents'];
   for (const name of names) {
     if (typeof context[name] !== 'function') {
       throw new Error(`funcao ${name} nao exportada pelo worker`);
@@ -151,11 +151,87 @@ function fakeCanvas(width, height, data) {
   };
 }
 
+const OCR_MODEL_PATH = path.join(ROOT, 'public', 'models', 'mnist-digits.onnx');
+let ortNodePromise = null;
+let ocrSessionNode = null;
+
+/**
+ * Classifica crops 28x28 (Float32Array 784, tinta=1) com o modelo ONNX real.
+ * Usa onnxruntime-node apenas para o harness local; o navegador usa ORT Web.
+ */
+export async function classifyDigitCrops(crops) {
+  if (!crops.length) return [];
+  if (!fs.existsSync(OCR_MODEL_PATH)) throw new Error('modelo ONNX ausente (public/models/mnist-digits.onnx)');
+  if (!ortNodePromise) ortNodePromise = import('onnxruntime-node');
+  const ort = await ortNodePromise;
+  if (!ocrSessionNode) ocrSessionNode = await ort.InferenceSession.create(OCR_MODEL_PATH);
+
+  const data = new Float32Array(crops.length * 784);
+  for (let i = 0; i < crops.length; i++) data.set(crops[i], i * 784);
+  const inputName = ocrSessionNode.inputNames[0];
+  const outputName = ocrSessionNode.outputNames[0];
+  const feeds = {};
+  feeds[inputName] = new ort.Tensor('float32', data, [crops.length, 784]);
+  const output = await ocrSessionNode.run(feeds);
+  const probs = output[outputName].data;
+
+  const results = [];
+  for (let i = 0; i < crops.length; i++) {
+    let best = 0;
+    let bestP = -1;
+    for (let k = 0; k < 10; k++) {
+      const p = probs[i * 10 + k];
+      if (p > bestP) { bestP = p; best = k; }
+    }
+    results.push({ digit: best, confidence: Number(bestP.toFixed(4)) });
+  }
+  return results;
+}
+
+function assembleOcrReading(extracted, flat, predictions) {
+  const names = ['dividend', 'divisor', 'quotient', 'cascade'];
+  const reading = { available: true, model: 'mnist-digits.onnx', sectors: {} };
+  for (const name of names) {
+    const digits = extracted[name] ? extracted[name].digits : [];
+    reading.sectors[name] = {
+      rect: extracted[name] ? extracted[name].rect : null,
+      candidateCount: digits.length,
+      boxes: digits.map(d => d.bbox),
+      digits: [],
+      text: '',
+      confidence: 0
+    };
+  }
+  flat.forEach((item, i) => {
+    reading.sectors[item.name].digits.push(predictions[i]);
+  });
+  for (const name of names) {
+    const sector = reading.sectors[name];
+    if (!sector.digits.length) continue;
+    sector.text = sector.digits.map(d => String(d.digit)).join('');
+    sector.confidence = Math.min(...sector.digits.map(d => d.confidence));
+  }
+  return reading;
+}
+
+function asciiCrop(crop) {
+  const rows = [];
+  for (let y = 0; y < 28; y++) {
+    let line = '';
+    for (let x = 0; x < 28; x++) {
+      const v = crop[y * 28 + x];
+      line += v > 0.55 ? '#' : v > 0.18 ? '+' : '.';
+    }
+    rows.push(line);
+  }
+  return rows;
+}
+
 /**
  * Executa a calibragem completa sobre uma imagem.
  * @returns {Promise<object|null>} null quando a imagem local nao existe.
  */
-export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, silent = false, debug = false } = {}) {
+export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, silent = false, debug = false, runOcr = true } = {}) {
   if (!fs.existsSync(imagePath)) {
     if (!silent) console.log(`[calibration] skip: imagem local ausente (${path.relative(ROOT, imagePath)})`);
     return null;
@@ -192,6 +268,25 @@ export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, 
   const vec = worker.tracePolylines(cleanedInfo.cleaned, rw, rh);
   const sectors = worker.calibrateSectors(vec.polylines, cleanedInfo.cleaned, rw, rh);
 
+  // OCR local: mesmos cortes 28x28 do worker, classificados pelo modelo ONNX.
+  const extracted = worker.extractSectorDigits(cleanedInfo.cleaned, rw, rh, sectors);
+  const flatCrops = [];
+  for (const name of ['dividend', 'divisor', 'quotient']) {
+    const list = extracted[name] ? extracted[name].digits : [];
+    for (const d of list) flatCrops.push({ name, crop: d.crop });
+  }
+  let ocr = { available: false, reason: 'OCR desativado' };
+  if (runOcr && flatCrops.length > 0) {
+    try {
+      const predictions = await classifyDigitCrops(flatCrops.map(f => f.crop));
+      ocr = assembleOcrReading(extracted, flatCrops, predictions);
+    } catch (err) {
+      ocr = { available: false, reason: err && err.message ? err.message : String(err) };
+    }
+  } else if (runOcr) {
+    ocr = { available: false, reason: 'nenhum digito segmentado' };
+  }
+
   const nonEmptySectors = Object.values(sectors.sectorInk).filter(v => v > 0).length;
   const checks = {
     hasBlocks: blocks.length > 0,
@@ -200,7 +295,10 @@ export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, 
     methodIsLLines: sectors.method === 'L-lines',
     splitXInsideInk: sectors.splitNorm.x > 0.35 && sectors.splitNorm.x < 0.65,
     splitYInsideInk: sectors.splitNorm.y > 0.15 && sectors.splitNorm.y < 0.45,
-    fourSectorsHaveInk: nonEmptySectors === 4
+    fourSectorsHaveInk: nonEmptySectors === 4,
+    ocrAvailable: ocr.available === true,
+    ocrQuotientConfident: !!(ocr.available && ocr.sectors.quotient.text &&
+      ocr.sectors.quotient.confidence >= 0.78)
   };
 
   const report = {
@@ -218,11 +316,32 @@ export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, 
     polylines: vec.polylines.length,
     rdpVertices: vec.rdpVertices,
     sectors,
+    ocr,
     checks
   };
 
   if (debug) {
     report.debugBlocks = blockSandbox.__cclDebugBlocks || null;
+    report.debugCleaned = {
+      width: rw,
+      height: rh,
+      base64: Buffer.from(cleanedInfo.cleaned).toString('base64')
+    };
+    report.debugCrops = {};
+    for (const name of ['dividend', 'divisor', 'quotient']) {
+      const list = extracted[name] ? extracted[name].digits : [];
+      report.debugCrops[name] = list.map(d => ({ bbox: d.bbox, ascii: asciiCrop(d.crop) }));
+    }
+    const debugRects = worker.ocrSectorRects(sectors, rw, rh);
+    report.debugComponents = {};
+    for (const name of ['dividend', 'divisor', 'quotient', 'cascade']) {
+      const rect = debugRects[name];
+      if (!rect) { report.debugComponents[name] = null; continue; }
+      const raw = worker.collectInkComponents(cleanedInfo.cleaned, rw, rect);
+      const filtered = worker.filterDigitComponents(raw, rect);
+      const brief = c => ({ x: c.minX, y: c.minY, w: c.w, h: c.h, area: c.area });
+      report.debugComponents[name] = { rect, raw: raw.map(brief), filtered: filtered.map(brief) };
+    }
   }
 
   if (!silent) {
@@ -233,6 +352,15 @@ export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, 
     console.log(`[calibration] bbox=${fmt(sectors.bbox)} H=${fmt(sectors.hLine)} V=${fmt(sectors.vLine)}`);
     console.log(`[calibration] split=(${sectors.splitX},${sectors.splitY}) norm=${fmt(sectors.splitNorm)} metodo=${sectors.method}`);
     console.log(`[calibration] setores=${fmt(sectors.sectorInk)} geometria=${sectors.chaveGeometryDetected ? 'OK' : 'PARCIAL'}`);
+    if (ocr.available) {
+      const s = name => {
+        const v = ocr.sectors[name];
+        return v.text ? `${v.text} (${v.confidence.toFixed(2)}, ${v.candidateCount} cand.)` : `nao lido (${v.candidateCount} cand.)`;
+      };
+      console.log(`[calibration] OCR local: dividendo=${s('dividend')} | divisor=${s('divisor')} | quociente=${s('quotient')}`);
+    } else {
+      console.log(`[calibration] OCR local indisponivel: ${ocr.reason}`);
+    }
     console.log(`[calibration] checks=${fmt(checks)}`);
     const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k);
     console.log(failed.length === 0 ? '[calibration] RESULTADO: PASS' : `[calibration] RESULTADO: FAIL (${failed.join(', ')})`);

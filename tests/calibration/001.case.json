@@ -20,5 +20,14 @@
     "split_norm": { "x": 0.474, "y": 0.281 },
     "method": "L-lines"
   },
+  "expected_ocr": {
+    "comment": "Leitura do modelo ONNX versionado (mnist-digits.onnx) nos crops reais.",
+    "dividend": "84",
+    "divisor": "2",
+    "quotient": "42",
+    "quotient_min_confidence": 0.78,
+    "observed_quotient_confidence_runner": 0.8204,
+    "observed_quotient_confidence_browser": 0.86
+  },
   "status": "baseline"
 }
