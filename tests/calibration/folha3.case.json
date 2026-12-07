@@ -1,0 +1,50 @@
+{
+  "id": "folha3",
+  "question_id": "N1-Q02",
+  "privacy": "private_local_evidence_not_shipped",
+  "cases": [
+    {
+      "id": "folha3-calculo-correto-1",
+      "source": "prints-calibragem/folha3-erro-repetido/calculo-correto-1.jpeg",
+      "format": "jpeg",
+      "lighting": "dark_with_shadow",
+      "expected": {
+        "dividend": "96",
+        "divisor": "3",
+        "quotient": "32",
+        "remainder": "0",
+        "cascade_rows": ["9", "06", "6", "0"],
+        "is_exact": true,
+        "status": "CHAVE_COMPLETA"
+      },
+      "baseline_etapa_0": {
+        "runner_status": "PASS_PARTIAL (runner checa apenas quociente)",
+        "audit_status": "LEITURA_INCONCLUSIVA",
+        "audit_reason": "As linhas da cascata não puderam ser confirmadas pela foto.",
+        "observed_cascade_rows": ["9", "06", "6"]
+      }
+    },
+    {
+      "id": "folha3-calculo-correto-2",
+      "source": "prints-calibragem/folha3-erro-repetido/calculo-correto-2.png",
+      "format": "png",
+      "lighting": "light_background_thin_strokes_long_horizontal_bar",
+      "expected": {
+        "dividend": "96",
+        "divisor": "3",
+        "quotient": "32",
+        "remainder": "0",
+        "cascade_rows": ["9", "06", "6", "0"],
+        "is_exact": true,
+        "status": "CHAVE_COMPLETA"
+      },
+      "baseline_etapa_0": {
+        "runner_status": "ERROR (SOI not found - runner legado suporta apenas JPEG)",
+        "browser_screenshot_evidence": "prints-calibragem/folha3-erro-repetido/print-resultado.png",
+        "browser_audit_status": "LEITURA_INCONCLUSIVA",
+        "browser_audit_reason": "A geometria da chave ficou incerta.",
+        "browser_observed_ocr": "Dividendo 81 (55%) | Divisor 3 (86%) | Quociente 32 (83%) | Cascata 9 (87%), 06 (48%), 6 (65%), 0 (98%)"
+      }
+    }
+  ]
+}

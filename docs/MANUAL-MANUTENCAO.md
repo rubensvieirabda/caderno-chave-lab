@@ -1,0 +1,146 @@
+# Manual de Manutenção — Caderno Chave Lab
+
+Este manual permite reproduzir o ambiente de desenvolvimento, validar o pipeline de visão computacional e OCR, testar a aplicação localmente e publicar builds conferidos no GitHub Pages e em servidor Apache, sem depender de histórico de conversa ou assistentes externos.
+
+> Documento vivo: iniciado na **Etapa 0** do plano de remodelagem (`PLANO-IMPLEMENTACAO-ANTIGRAVITY.md`). Cada incremento aprovado deve atualizar as seções correspondentes aos comandos, caminhos ou comportamentos alterados.
+
+---
+
+## 1. Pré-requisitos e instalação
+
+### Ambiente suportado
+
+- **Node.js:** linha **24 LTS** (`.nvmrc` = `24`, mínimo `24.15.0` para Angular 22; também compatível com Node `>=26.0.0` conforme `engines` do Angular 22).
+- **npm:** `10+` ou `11+` (sempre usar `npm ci` em ambiente limpo/CI).
+- **Git** e **GitHub CLI (`gh`)** (opcional, para PRs e inspeção de runs).
+- **Python 3** (opcional, apenas para scripts de treino em `ml/`, fora do build da aplicação web).
+- **Navegadores de referência:** Chrome, Edge, Firefox e Safari (com ensaio manual de câmera em Android e iOS em contexto HTTPS).
+
+### Instalação em máquina limpa (Linux / macOS / Windows)
+
+1. Clone o repositório e entre no diretório do projeto:
+   ```bash
+   git clone https://github.com/rubensvieirabda/caderno-chave-lab.git
+   cd caderno-chave-lab
+   ```
+   *(Se o workspace possuir o subdiretório `ccl/`, entre nele antes de executar os comandos.)*
+
+2. Selecione a versão do Node indicada em `.nvmrc`:
+   - Linux/macOS (`nvm`): `nvm use`
+   - Windows (`nvm-windows` ou instalação direta): garanta `node -v` na linha 24 LTS (`>= 24.15.0`) ou compatível.
+
+3. Instale as dependências exatamente como travadas no lockfile:
+   ```bash
+   npm ci
+   ```
+   - **Resultado esperado:** instalação limpa sem alteração de `package-lock.json`.
+   - **Erro comum (`EENGINE`):** ocorre quando `.npmrc` tem `engine-strict=true` e a versão local do Node diverge do campo `engines.node` de `package.json`. Alinhe o Node com `.nvmrc`.
+
+---
+
+## 2. Comandos de trabalho (estado atual e evolução por etapa)
+
+| Comando | Diretório | Resultado esperado | Observações / erros usuais |
+| --- | --- | --- | --- |
+| `npm test` | Raiz do projeto (`ccl/`) | Executa todos os testes automatizados (`node --test` no legado; suíte unitária/domínio no Angular) com exit code 0. | Sem fotos locais em `prints-calibragem/`, os testes de calibração real fazem *skip* seguro. |
+| `npm run dev` | Raiz do projeto (`ccl/`) | Prepara banco SQLite, WASM/ORT e inicia servidor de desenvolvimento local. | Porta ocupada: encerre instâncias anteriores ou passe `--port`. |
+| `npm run build` | Raiz do projeto (`ccl/`) | Gera `public/data/caderno_chave.db`, copia assets WASM/ONNX, valida SHA-256 do modelo e gera o bundle de produção. | Falha se `models/mnist-digits.onnx.sha256` divergir do `.onnx`. |
+| `npm run verify` | Raiz do projeto (`ccl/`) | Executa 2 builds consecutivos e valida reprodutibilidade + hashes. | Falha se algum script incluir timestamp ou saída não determinística. |
+| `npm run calibrate` | Raiz do projeto (`ccl/`) | Executa visão + OCR na foto local padrão (`prints-calibragem/001.jpeg`). | Na linha de base da Etapa 0, `calibration-runner.mjs` decodifica apenas JPEG (`jpeg-js`). |
+
+*(Nas Etapas 1–4, esta tabela será atualizada com `ng test`, `ng build`, `npm run typecheck`, `npm run lint` e `npm run e2e`.)*
+
+---
+
+## 3. Árvore do projeto e guias rápidos de alteração
+
+- `content/catalog.json`: fonte única de verdade dos 7 níveis, 28 questões e códigos de feedback.
+- `scripts/seed-db.mjs` e `scripts/schema.sql`: geram `public/data/caderno_chave.db` de forma determinística via `sql.js`.
+- `models/MODEL_CARD.md` e `models/mnist-digits.onnx.sha256`: proveniência e integridade do modelo ONNX local.
+- `tests/`: testes do motor da chave, segmentação, OCR e casos de calibração.
+- `docs/adr/`: decisões de arquitetura (ADR-001 a ADR-004).
+- `docs/BASELINE-REPRODUCAO-ETAPA-0.md`: linha de base do legado, inventário de versões e reprodução da folha 3.
+
+### Roteiros de alteração (a detalhar conforme migração Angular nas Etapas 1–4)
+
+1. **Alterar um exercício:** editar `content/catalog.json`, executar `npm run seed` e rodar os testes do motor da chave (paridade dos 28 exercícios).
+2. **Alterar token visual ou componente Helm / Material:** editar os tokens compartilhados e componentes em `src/app/ui/` (a partir da Etapa 1) e validar contraste WCAG 2.2 AA e build de produção.
+3. **Alterar regra de auditoria:** editar o domínio puro (`src/app/domain/` a partir da Etapa 2), cobrir com testes unitários positivos e negativos e verificar se não há alteração no contrato de exportação sem bump de versão.
+
+---
+
+## 4. Visão computacional, OCR, fixtures e reprodução de falhas
+
+### Convenções de privacidade e armazenamento
+
+- Fotos reais do caderno ficam exclusivamente em `prints-calibragem/` (ignorado pelo `.gitignore`) e **nunca** entram no bundle de produção (`dist/`).
+- Metadados públicos de calibração (sem imagem) ficam em `tests/calibration/<id>.case.json`.
+- Fixtures sintéticas ou com licença compatível (ex.: amostras MNIST em `tests/fixtures/mnist-digits.json`) podem ser versionadas para CI.
+- O modelo ONNX (`public/models/mnist-digits.onnx`) é validado por SHA-256 antes de qualquer build (`scripts/verify-model.mjs`).
+- O limiar mínimo de confiança do OCR (`0,78`) não deve ser reduzido sem bateria prévia de controles negativos medindo falsos aceites.
+
+### Como reproduzir e diagnosticar uma falha
+
+1. Verifique primeiro se o arquivo de entrada é JPEG ou PNG válido (magic bytes).
+2. Execute o executor local de calibração e inspecione: tamanho de trabalho, ROI selecionada, limiar/binarização, hastes `H`/`V` candidatas, `splitX`/`splitY`, recortes 28×28 e confiança por dígito.
+3. Compare o resultado do runner Node com o processamento real no navegador compilado (diferenças de decodificação, escala ou recorte aparecem aí).
+4. Consulte os casos registrados da folha 3 em `docs/BASELINE-REPRODUCAO-ETAPA-0.md` e `tests/calibration/folha3.case.json`.
+
+---
+
+## 5. Sessão local, esquema de dados e privacidade
+
+- **Chaves no `localStorage`:**
+  - `chave_lab::v1::session`: `{ schemaVersion: 1, sessionToken, createdAt, attempts[] }`.
+  - `chave_lab::v1::theme`: `'light'` ou `'dark'`.
+- **Retenção zero de imagem:** fotos, bitmaps, Object URLs e buffers intermediários (`rawBytes`, `rgba`, `gray`, `binary`, `cleaned`, crops) são descartados/zerados ao concluir, cancelar ou falhar o processamento.
+- **Limpeza em escopo:** a ação **Limpar dados deste dispositivo** (com opção prévia de exportar JSON) remove apenas as chaves conhecidas do Caderno Chave Lab, preservando chaves de outros apps na mesma origem.
+- Resultados `LEITURA_INCONCLUSIVA` nunca são gravados no histórico da sessão.
+
+---
+
+## 6. Publicação e validação (GitHub Pages e Apache)
+
+### Destino 1: GitHub Pages
+
+- Build com `--base-href /caderno-chave-lab/` e roteamento com hash (`withHashLocation()`), garantindo recarregamento direto de URLs como `/caderno-chave-lab/#/exercicios/N1-Q02`.
+- Pasta publicável gerada de forma limpa em `dist/github-pages/` apenas com ativos permitidos (HTML, JS, CSS, fontes, ícones, `.db`, `.onnx`, `.wasm` e manifesto de integridade).
+- Publicação exclusivamente via `actions/upload-pages-artifact` + `actions/deploy-pages` após aprovação humana ligada ao SHA do commit e digest do pacote.
+
+### Destino 2: Apache HTTP Server
+
+- Modelo versionado em `deploy/apache/.htaccess` (criado na Etapa 1), incluído apenas no pacote Apache.
+- Módulos necessários no VirtualHost HTTPS: `mod_dir`, `mod_mime`, `mod_headers` e `AllowOverrideList` autorizando as diretivas usadas.
+- Validação obrigatória antes de liberar:
+  1. `apachectl -t` sem erros de sintaxe.
+  2. Requisição HTTP ao HTML principal retorna `Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` e `Permissions-Policy: camera=(self)`.
+  3. Assets com hash de conteúdo retornam `Cache-Control: public, max-age=31536000, immutable`.
+  4. Arquivos `.wasm` e `.mjs` servidos com `application/wasm` e `text/javascript`.
+  5. Asset inexistente retorna HTTP `404` real.
+  6. Worker, ONNX, WASM e câmera (`getUserMedia` em HTTPS) funcionam no navegador.
+
+### Rollback
+
+- Manter arquivado o pacote aprovado anterior com seu SHA-256 (`SHA256SUMS`).
+- Em caso de regressão após publicação, republicar o artefato aprovado anterior (sem rebuild) e validar HTTP 200, versão exibida e compatibilidade de sessão local.
+
+---
+
+## 7. Fluxo de versionamento, commits e PRs
+
+- **SemVer 2.0.0:** `PATCH` para correções compatíveis, `MINOR` para novas capacidades compatíveis, `MAJOR` para quebras de contrato (URLs, JSON exportado ou schema persistido). Tags de release no formato `vMAJOR.MINOR.PATCH`.
+- **Conventional Commits 1.0.0:** `tipo(escopo): descrição` (ex.: `feat(vision): integrar OpenCV ao worker`, `fix(ocr): reconhecer a cascata da folha 3`, `docs(manual): descrever rollback`).
+- **PRs:** usar `.github/pull_request_template.md`, citando os IDs do plano (`R1`–`R9`, `Etapa 0`–`Etapa 5`, `ADR-001`–`ADR-004`). Merge na `main` somente após revisão humana e checks verdes.
+
+---
+
+## 8. Exercícios de manutenção para verificação humana
+
+*(Devem ser executados por outra pessoa em máquina limpa antes do corte final na Etapa 5.)*
+
+1. **Alterar um exercício e validar gabarito:** modificar ou inspecionar uma questão em `content/catalog.json`, regerar o banco e executar a suíte do motor determinístico.
+   - *Registro de execução:* pendente (Etapa 5).
+2. **Reproduzir a folha 3:** executar o pipeline compartilhado e o fluxo no navegador para `calculo-correto-1.jpeg` e `calculo-correto-2.png`, confirmando `96 ÷ 3 = 32` e cascata `9 / 06 / 6 / 0`.
+   - *Registro de execução:* pendente (Etapa 5).
+3. **Gerar pacote publicável em máquina limpa:** executar `npm ci`, testes, build e verificação de lista permitida e digests para `dist/github-pages/` e pacote Apache.
+   - *Registro de execução:* pendente (Etapa 5).

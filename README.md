@@ -122,6 +122,12 @@ npm run calibrate  # opcional: roda a visão/OCR na foto local 001.jpeg
 └── .nvmrc                         # Node 24
 ```
 
+## Documentação e manutenção
+
+- **Manual de manutenção humana:** [`docs/MANUAL-MANUTENCAO.md`](docs/MANUAL-MANUTENCAO.md)
+- **Linha de base e reprodução (Etapa 0):** [`docs/BASELINE-REPRODUCAO-ETAPA-0.md`](docs/BASELINE-REPRODUCAO-ETAPA-0.md)
+- **Decisões de arquitetura (ADRs):** [`docs/adr/`](docs/adr/)
+
 ## Deploy (GitHub Pages)
 
 O deploy é automático via GitHub Actions ao fazer push na branch `main`:

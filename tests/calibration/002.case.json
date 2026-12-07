@@ -1,0 +1,28 @@
+{
+  "id": "002",
+  "source": "prints-calibragem/002.jpeg",
+  "kind": "notebook_photo",
+  "lighting": "everyday_indoor",
+  "notes": "Foto real de caderno com pautas visíveis e chave levemente inclinada. Não versionada.",
+  "expected": {
+    "question_id": "N1-Q01",
+    "dividend": "84",
+    "divisor": "2",
+    "quotient": "42",
+    "remainder": "0",
+    "cascade_rows": ["8", "04", "4", "0"],
+    "is_exact": true
+  },
+  "baseline_runner": {
+    "working_size": { "width": 723, "height": 960 },
+    "method": "L-lines",
+    "chave_geometry_detected": true,
+    "ocr_observed": {
+      "dividend": "84",
+      "divisor": "2",
+      "quotient": "42",
+      "cascade_rows": ["8", "04", "4", "0"]
+    }
+  },
+  "status": "baseline"
+}
