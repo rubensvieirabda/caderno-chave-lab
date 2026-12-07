@@ -1,1 +1,2 @@
-export const DATA_STAGE = 'etapa-1-skeleton';
+export * from './catalog.service';
+export * from './session-store.service';
