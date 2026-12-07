@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 import initSqlJs from "sql.js";
 
 const ROOT = process.cwd();
@@ -198,4 +199,5 @@ async function runSeed() {
   console.log(`[SEED OK] ${(bytes.length / 1024).toFixed(1)} KB | SHA-256: ${sha}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) await runSeed();
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) await runSeed();

@@ -42,13 +42,14 @@ Este manual permite reproduzir o ambiente de desenvolvimento, validar o pipeline
 
 | Comando | Diretório | Resultado esperado | Observações / erros usuais |
 | --- | --- | --- | --- |
-| `npm test` | Raiz do projeto (`ccl/`) | Executa todos os testes automatizados (`node --test` no legado; suíte unitária/domínio no Angular) com exit code 0. | Sem fotos locais em `prints-calibragem/`, os testes de calibração real fazem *skip* seguro. |
-| `npm run dev` | Raiz do projeto (`ccl/`) | Prepara banco SQLite, WASM/ORT e inicia servidor de desenvolvimento local. | Porta ocupada: encerre instâncias anteriores ou passe `--port`. |
-| `npm run build` | Raiz do projeto (`ccl/`) | Gera `public/data/caderno_chave.db`, copia assets WASM/ONNX, valida SHA-256 do modelo e gera o bundle de produção. | Falha se `models/mnist-digits.onnx.sha256` divergir do `.onnx`. |
-| `npm run verify` | Raiz do projeto (`ccl/`) | Executa 2 builds consecutivos e valida reprodutibilidade + hashes. | Falha se algum script incluir timestamp ou saída não determinística. |
-| `npm run calibrate` | Raiz do projeto (`ccl/`) | Executa visão + OCR na foto local padrão (`prints-calibragem/001.jpeg`). | Na linha de base da Etapa 0, `calibration-runner.mjs` decodifica apenas JPEG (`jpeg-js`). |
-
-*(Nas Etapas 1–4, esta tabela será atualizada com `ng test`, `ng build`, `npm run typecheck`, `npm run lint` e `npm run e2e`.)*
+| `npm test` | Raiz do projeto (`ccl/`) | Executa a suíte Angular/Vitest (`ng test --watch=false`) e os testes de paridade/calibração (`node --test`). | Sem fotos locais em `prints-calibragem/`, os testes de calibração real fazem *skip* seguro. |
+| `npm run typecheck` | Raiz do projeto (`ccl/`) | Valida TypeScript estrito de `tsconfig.app.json` e `tsconfig.spec.json` sem emitir arquivos. | Erros de tipos em templates Angular aparecem aqui (`strictTemplates: true`). |
+| `npm run dev` | Raiz do projeto (`ccl/`) | Prepara banco SQLite, WASM/ORT e inicia servidor Angular (`ng serve`). | Porta `4200` ocupada: encerre instâncias anteriores ou passe `--port`. |
+| `npm run build:pages` | Raiz do projeto (`ccl/`) | Compila Angular com `baseHref=/caderno-chave-lab/` e gera `dist/github-pages/` validado por allowlist e `SHA256SUMS`. | Falha se `.htaccess`, `.map`, fotos ou extensões proibidas aparecerem no staging. |
+| `npm run build:apache` | Raiz do projeto (`ccl/`) | Compila Angular e gera `dist/apache/` com `deploy/apache/.htaccess` e `SHA256SUMS`. | Valide também no servidor Apache com `apachectl -t` e cabeçalhos HTTP. |
+| `npm run verify` | Raiz do projeto (`ccl/`) | Confere o SHA-256 do modelo ONNX e valida os diretórios empacotados (`dist/github-pages/` e `dist/apache/`). | Execute `npm run build:all` antes quando testar a árvore limpa. |
+| `npm run e2e:smoke` | Raiz do projeto (`ccl/`) | Executa smoke test Playwright sobre `dist/github-pages/` servido sob `/caderno-chave-lab/`. | Exige `npm run build:pages` prévio e binários do Playwright (`npx playwright install chromium`). |
+| `npm run calibrate` | Raiz do projeto (`ccl/`) | Executa visão + OCR na foto local padrão (`prints-calibragem/001.jpeg`). | Na linha de base atual, `calibration-runner.mjs` decodifica apenas JPEG (`jpeg-js`) até a Etapa 3. |
 
 ---
 

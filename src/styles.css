@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@import "@fontsource/fira-code/400.css";
+@import "@fontsource/fira-code/500.css";
+@import "@fontsource/fira-code/600.css";
+@import "@fontsource/fira-code/700.css";
+@import "@angular/material/prebuilt-themes/azure-blue.css";
+@import "@spartan-ng/brain/hlm-tailwind-preset.css";
+
+:root {
+  --bg-paper: #f8f9fa;
+  --grid-line: #e2e8f0;
+  --ink-main: #0f172a;
+  --ink-muted: #475569;
+  --surface: #ffffff;
+  --border-tech: #cbd5e1;
+  --accent: #0f4c81;
+  --accent-contrast: #ffffff;
+  --background: var(--bg-paper);
+  --foreground: var(--ink-main);
+  --card: var(--surface);
+  --card-foreground: var(--ink-main);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-contrast);
+  --secondary: #e2e8f0;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: var(--ink-muted);
+  --border: var(--border-tech);
+  --input: var(--border-tech);
+  --ring: #0369a1;
+  --destructive: #b91c1c;
+  --radius: 0.5rem;
+  --font-sans: "Fira Code", Consolas, "Courier New", monospace;
+  --font-mono: "Fira Code", Consolas, "Courier New", monospace;
+}
+
+html.dark {
+  --bg-paper: #0d1117;
+  --grid-line: #1e293b;
+  --ink-main: #e6edf3;
+  --ink-muted: #9fb0c2;
+  --surface: #161b22;
+  --border-tech: #30363d;
+  --accent: #58a6ff;
+  --accent-contrast: #0d1117;
+  --background: var(--bg-paper);
+  --foreground: var(--ink-main);
+  --card: var(--surface);
+  --card-foreground: var(--ink-main);
+  --primary: var(--accent);
+  --primary-foreground: var(--accent-contrast);
+  --secondary: #21262d;
+  --secondary-foreground: #e6edf3;
+  --muted: #161b22;
+  --muted-foreground: var(--ink-muted);
+  --border: var(--border-tech);
+  --input: var(--border-tech);
+  --ring: #79c0ff;
+  --destructive: #f85149;
+}
+
+body {
+  font-family: var(--font-mono);
+  background-color: var(--bg-paper);
+  color: var(--ink-main);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.ccl-surface {
+  background-color: var(--surface);
+  border-color: var(--border-tech);
+  color: var(--ink-main);
+}
+
+.vector-grid-bg {
+  background-color: var(--surface);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 16px 16px;
+}

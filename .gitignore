@@ -8,3 +8,7 @@ ml/.venv
 
 
 prints-calibragem
+test-results
+playwright-report
+out-tsc
+.angular
