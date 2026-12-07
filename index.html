@@ -526,6 +526,9 @@
           <div id="s4-sector-telemetry" class="text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800 pt-2">
             <!-- Contagem de tracos por setor -->
           </div>
+          <div id="s4-ocr-telemetry" class="text-[11px] rounded border px-2.5 py-1.5 border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+            <!-- Leitura OCR local dos digitos -->
+          </div>
         </div>
 
         <!-- Coluna Direita: Painel de Calibragem Numerica com Contrato Estrito -->
@@ -1190,8 +1193,346 @@
       };
     }
 
+    // =========================================================================
+    // OCR LOCAL DE DIGITOS (ONNX/WASM) - roda antes do wipe dos buffers
+    // =========================================================================
+    const OCR_INNER_SIZE = 20; // MNIST: digito normalizado em 20x20, centrado em 28x28
+    let ocrSessionPromise = null;
+
+    // Retangulos dos 4 setores, recuados alguns pixels para nao capturar as
+    // hastes da propria chave (a linha H e a linha V ficam exatamente no split).
+    function ocrSectorRects(sectors, width, height) {
+      const bbox = sectors.bbox || { x: 0, y: 0, w: width, h: height };
+      const minX = Math.max(0, bbox.x);
+      const minY = Math.max(0, bbox.y);
+      const maxX = Math.min(width, bbox.x + bbox.w);
+      const maxY = Math.min(height, bbox.y + bbox.h);
+      const splitX = Math.max(minX, Math.min(maxX, sectors.splitX));
+      const splitY = Math.max(minY, Math.min(maxY, sectors.splitY));
+      const m = Math.max(2, Math.round(Math.min(width, height) * 0.012));
+      const make = (x0, y0, x1, y1) => {
+        const rect = {
+          x0: Math.max(0, Math.min(width, x0)),
+          y0: Math.max(0, Math.min(height, y0)),
+          x1: Math.max(0, Math.min(width, x1)),
+          y1: Math.max(0, Math.min(height, y1))
+        };
+        return (rect.x1 - rect.x0 >= 8 && rect.y1 - rect.y0 >= 8) ? rect : null;
+      };
+      return {
+        dividend: make(minX, minY, splitX - m, splitY - m),
+        divisor: make(splitX + m, minY, maxX, splitY - m),
+        quotient: make(splitX + m, splitY + m, maxX, maxY),
+        cascade: make(minX, splitY + m, splitX - m, maxY)
+      };
+    }
+
+    // Componentes conexos (8-vizinhos) dentro de um retangulo do bitmap limpo.
+    function collectInkComponents(mask, width, rect) {
+      const rw = rect.x1 - rect.x0;
+      const rh = rect.y1 - rect.y0;
+      const labels = new Int32Array(rw * rh).fill(-1);
+      const stack = new Int32Array(rw * rh);
+      const components = [];
+
+      for (let ly = 0; ly < rh; ly++) {
+        const y = rect.y0 + ly;
+        for (let lx = 0; lx < rw; lx++) {
+          const li = ly * rw + lx;
+          if (labels[li] !== -1 || !mask[y * width + rect.x0 + lx]) continue;
+
+          const id = components.length;
+          let minX = lx, maxX = lx, minY = ly, maxY = ly, area = 0;
+          const pixels = [];
+          labels[li] = id;
+          stack[0] = li;
+          let sp = 1;
+
+          while (sp > 0) {
+            const cur = stack[--sp];
+            const cy = (cur / rw) | 0;
+            const cx = cur - cy * rw;
+            pixels.push((rect.y0 + cy) * width + rect.x0 + cx);
+            area++;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = cy + dy;
+              if (ny < 0 || ny >= rh) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                const nx = cx + dx;
+                if (nx < 0 || nx >= rw) continue;
+                const ni = ny * rw + nx;
+                if (labels[ni] !== -1) continue;
+                if (!mask[(rect.y0 + ny) * width + rect.x0 + nx]) continue;
+                labels[ni] = id;
+                stack[sp++] = ni;
+              }
+            }
+          }
+
+          components.push({
+            id,
+            minX: rect.x0 + minX,
+            minY: rect.y0 + minY,
+            maxX: rect.x0 + maxX,
+            maxY: rect.y0 + maxY,
+            w: maxX - minX + 1,
+            h: maxY - minY + 1,
+            area,
+            pixels
+          });
+        }
+      }
+      return components;
+    }
+
+    function filterDigitComponents(components, rect) {
+      const rw = rect.x1 - rect.x0;
+      const rh = rect.y1 - rect.y0;
+      const minArea = Math.max(10, Math.round(rw * rh * 0.0008));
+      const minH = Math.max(6, Math.round(rh * 0.06));
+      const maxH = rh;
+      // Restos finos das hastes da chave encostados na borda do recorte.
+      const isEdgeSliver = c => {
+        const nearLeft = c.minX <= rect.x0 + 1;
+        const nearRight = c.maxX >= rect.x1 - 2;
+        const nearTop = c.minY <= rect.y0 + 1;
+        const nearBottom = c.maxY >= rect.y1 - 2;
+        const thinV = c.w <= Math.max(3, Math.round(rh * 0.06));
+        const thinH = c.h <= Math.max(3, Math.round(rw * 0.02));
+        return ((nearLeft || nearRight) && thinV) || ((nearTop || nearBottom) && thinH);
+      };
+      return components.filter(c =>
+        c.area >= minArea &&
+        c.h >= minH &&
+        c.h <= maxH &&
+        c.w <= rw * 0.92 &&
+        !isEdgeSliver(c)
+      );
+    }
+
+    // Junta pedacos do MESMO digito (tracos separados da caneta), sem colar
+    // digitos vizinhos: exige pouco espaco horizontal e largura final < altura.
+    function groupDigitComponents(components) {
+      const sorted = components.slice().sort((a, b) => a.minX - b.minX);
+      const groups = [];
+
+      for (let i = 0; i < sorted.length; i++) {
+        const c = sorted[i];
+        let target = null;
+        for (let g = 0; g < groups.length; g++) {
+          const grp = groups[g];
+          const gapX = Math.max(c.minX - grp.maxX, grp.minX - c.maxX);
+          const overlapY = Math.min(grp.maxY, c.maxY) - Math.max(grp.minY, c.minY);
+          const maxH = Math.max(grp.maxY - grp.minY, c.maxY - c.minY) + 1;
+          const minH = Math.min(grp.maxY - grp.minY, c.maxY - c.minY) + 1;
+          const unionW = Math.max(grp.maxX, c.maxX) - Math.min(grp.minX, c.minX) + 1;
+          const maxGap = Math.max(2, Math.round(maxH * 0.20));
+          if (
+            gapX <= maxGap &&
+            overlapY >= minH * 0.40 &&
+            unionW <= maxH * 0.92
+          ) {
+            target = grp;
+            break;
+          }
+        }
+        if (!target) {
+          groups.push({
+            components: [c],
+            minX: c.minX, minY: c.minY, maxX: c.maxX, maxY: c.maxY
+          });
+        } else {
+          target.components.push(c);
+          target.minX = Math.min(target.minX, c.minX);
+          target.minY = Math.min(target.minY, c.minY);
+          target.maxX = Math.max(target.maxX, c.maxX);
+          target.maxY = Math.max(target.maxY, c.maxY);
+        }
+      }
+      return groups;
+    }
+
+    function recenterDigitByMass(out) {
+      let mass = 0, mx = 0, my = 0;
+      for (let y = 0; y < 28; y++) {
+        for (let x = 0; x < 28; x++) {
+          const v = out[y * 28 + x];
+          if (!v) continue;
+          mass += v;
+          mx += x * v;
+          my += y * v;
+        }
+      }
+      if (mass <= 0) return out;
+      const dx = Math.round(13.5 - mx / mass);
+      const dy = Math.round(13.5 - my / mass);
+      if (!dx && !dy) return out;
+      const shifted = new Float32Array(784);
+      for (let y = 0; y < 28; y++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= 28) continue;
+        for (let x = 0; x < 28; x++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= 28) continue;
+          shifted[ny * 28 + nx] = out[y * 28 + x];
+        }
+      }
+      return shifted;
+    }
+
+    // Normaliza o grupo para 28x28 como no MNIST: 20x20 com antialias (media de
+    // area), centrado, tinta=1. Recentraliza pela massa para casar com o treino.
+    function renderDigit28(mask, width, group) {
+      const bw = group.maxX - group.minX + 1;
+      const bh = group.maxY - group.minY + 1;
+      const local = new Uint8Array(bw * bh);
+      for (let k = 0; k < group.components.length; k++) {
+        const pixels = group.components[k].pixels;
+        for (let p = 0; p < pixels.length; p++) {
+          const abs = pixels[p];
+          const y = (abs / width) | 0;
+          const x = abs - y * width;
+          local[(y - group.minY) * bw + (x - group.minX)] = 1;
+        }
+      }
+
+      const scale = OCR_INNER_SIZE / Math.max(bw, bh);
+      const nw = Math.max(1, Math.min(OCR_INNER_SIZE, Math.round(bw * scale)));
+      const nh = Math.max(1, Math.min(OCR_INNER_SIZE, Math.round(bh * scale)));
+      const out = new Float32Array(784);
+      const ox = (28 - nw) >> 1;
+      const oy = (28 - nh) >> 1;
+
+      for (let ty = 0; ty < nh; ty++) {
+        const sy0 = Math.floor((ty * bh) / nh);
+        const sy1 = Math.max(sy0 + 1, Math.floor(((ty + 1) * bh) / nh));
+        for (let tx = 0; tx < nw; tx++) {
+          const sx0 = Math.floor((tx * bw) / nw);
+          const sx1 = Math.max(sx0 + 1, Math.floor(((tx + 1) * bw) / nw));
+          let sum = 0, n = 0;
+          for (let sy = sy0; sy < sy1; sy++) {
+            const row = sy * bw;
+            for (let sx = sx0; sx < sx1; sx++) { sum += local[row + sx]; n++; }
+          }
+          out[(oy + ty) * 28 + (ox + tx)] = n ? sum / n : 0;
+        }
+      }
+      return recenterDigitByMass(out);
+    }
+
+    function extractSectorDigits(mask, width, height, sectors) {
+      const rects = ocrSectorRects(sectors, width, height);
+      const result = {};
+      const names = ['dividend', 'divisor', 'quotient', 'cascade'];
+      for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+        const rect = rects[name];
+        if (!rect) { result[name] = { rect: null, digits: [] }; continue; }
+        const components = filterDigitComponents(collectInkComponents(mask, width, rect), rect);
+        const groups = groupDigitComponents(components).sort((a, b) => a.minX - b.minX);
+        result[name] = {
+          rect,
+          digits: groups.map(g => ({
+            bbox: { x: g.minX, y: g.minY, w: g.maxX - g.minX + 1, h: g.maxY - g.minY + 1 },
+            crop: renderDigit28(mask, width, g)
+          }))
+        };
+      }
+      return result;
+    }
+
+    function ensureOcrSession(assetBase) {
+      if (ocrSessionPromise) return ocrSessionPromise;
+      ocrSessionPromise = (async function () {
+        if (!self.ort) {
+          importScripts(assetBase + 'vendor/ort.wasm.min.js');
+        }
+        const ort = self.ort;
+        if (!ort) throw new Error('onnxruntime-web nao carregou');
+        ort.env.wasm.numThreads = 1;
+        ort.env.wasm.wasmPaths = assetBase + 'vendor/';
+        return ort.InferenceSession.create(
+          assetBase + 'models/mnist-digits.onnx',
+          { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }
+        );
+      })().catch(function (err) {
+        ocrSessionPromise = null;
+        throw err;
+      });
+      return ocrSessionPromise;
+    }
+
+    async function readSectorsOcr(mask, width, height, sectors, assetBase) {
+      const extracted = extractSectorDigits(mask, width, height, sectors);
+      const names = ['dividend', 'divisor', 'quotient', 'cascade'];
+      const reading = {
+        available: true,
+        model: 'mnist-digits.onnx',
+        sectors: {}
+      };
+      const flat = [];
+
+      for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+        const digits = extracted[name].digits;
+        reading.sectors[name] = {
+          rect: extracted[name].rect,
+          candidateCount: digits.length,
+          digits: [],
+          text: '',
+          confidence: 0
+        };
+        // A cascata tem varias linhas de subtracao; a classificacao automatica
+        // fica restrita aos setores de numeros unicos (dividendo/divisor/quociente).
+        if (name === 'cascade') continue;
+        for (let d = 0; d < digits.length; d++) {
+          flat.push({ name, crop: digits[d].crop });
+        }
+      }
+
+      if (flat.length === 0) return reading;
+
+      const session = await ensureOcrSession(assetBase);
+      const ort = self.ort;
+      const inputName = session.inputNames && session.inputNames[0] ? session.inputNames[0] : 'input';
+      const outputName = session.outputNames && session.outputNames[0] ? session.outputNames[0] : 'probs';
+      const data = new Float32Array(flat.length * 784);
+      for (let i = 0; i < flat.length; i++) data.set(flat[i].crop, i * 784);
+
+      const feeds = {};
+      feeds[inputName] = new ort.Tensor('float32', data, [flat.length, 784]);
+      const output = await session.run(feeds);
+      const probs = output[outputName].data;
+
+      for (let i = 0; i < flat.length; i++) {
+        let best = 0, bestP = -1;
+        for (let k = 0; k < 10; k++) {
+          const p = probs[i * 10 + k];
+          if (p > bestP) { bestP = p; best = k; }
+        }
+        reading.sectors[flat[i].name].digits.push({
+          digit: best,
+          confidence: Number(bestP.toFixed(4))
+        });
+      }
+
+      for (let i = 0; i < names.length; i++) {
+        const sector = reading.sectors[names[i]];
+        if (!sector.digits.length) continue;
+        sector.text = sector.digits.map(d => String(d.digit)).join('');
+        sector.confidence = Math.min.apply(null, sector.digits.map(d => d.confidence));
+      }
+      return reading;
+    }
+
     self.onmessage = async function (event) {
-      const { rawBytesBuffer, rgbaBuffer, width, height, quadrantLabel } = event.data;
+      const { rawBytesBuffer, rgbaBuffer, width, height, quadrantLabel, assetBase } = event.data;
       const rawBytes = new Uint8Array(rawBytesBuffer);
       const rgba = new Uint8ClampedArray(rgbaBuffer);
 
@@ -1265,6 +1606,45 @@
         });
         const sectors = calibrateSectors(polylines, cleaned, width, height);
 
+        // 5b. (92%) OCR - Leitura local dos digitos com ONNX/WASM (antes do wipe)
+        let ocr = { available: false, reason: 'assetBase ausente (modo simulado)' };
+        if (assetBase) {
+          self.postMessage({
+            type: 'progress',
+            percent: 92,
+            stage: 'OCR',
+            log: '[OCR] Segmentando digitos por setor e executando modelo ONNX local (WASM, sem upload)...'
+          });
+          try {
+            ocr = await readSectorsOcr(cleaned, width, height, sectors, assetBase);
+          } catch (err) {
+            ocr = {
+              available: false,
+              reason: (err && err.message) ? err.message : 'falha ao carregar/executar o modelo local'
+            };
+          }
+          if (ocr.available) {
+            const fmt = name => {
+              const s = ocr.sectors && ocr.sectors[name];
+              return (s && s.text) ? s.text + ' (' + s.confidence.toFixed(2) + ')' : 'n/d';
+            };
+            self.postMessage({
+              type: 'log',
+              log: '[OCR] Leitura local -> dividendo ' + fmt('dividend') +
+                ' | divisor ' + fmt('divisor') +
+                ' | quociente ' + fmt('quotient') +
+                ' | candidatos por setor: D=' + (ocr.sectors.dividend.candidateCount) +
+                ' d=' + (ocr.sectors.divisor.candidateCount) +
+                ' q=' + (ocr.sectors.quotient.candidateCount) + '.'
+            });
+          } else {
+            self.postMessage({
+              type: 'log',
+              log: '[OCR] Modelo local indisponivel (' + ocr.reason + '). Seguindo com calibragem manual.'
+            });
+          }
+        }
+
         // Descarte explicito da imagem original e buffers intermediarios da RAM
         const wipedBytesCount = rawBytes.byteLength + rgba.byteLength + gray.byteLength + binary.byteLength + cleaned.byteLength;
         rawBytes.fill(0);
@@ -1309,6 +1689,7 @@
             width,
             height,
             sectors,
+            ocr,
             wipedBytesCount,
             otsuThreshold: threshold,
             rawVertices,
@@ -1330,6 +1711,10 @@
   <script>
     (function () {
       'use strict';
+
+      // Limiar de confianca para aplicar automaticamente a leitura OCR do quociente.
+      // Abaixo disso o campo fica vazio e o aluno/professor digita manualmente.
+      const OCR_ACCEPT_CONFIDENCE = 0.78;
 
       // =========================================================================
       // 1. CATALOGO DE 28 EXERCICIOS EM 7 NIVEIS (ESPELHO DO SEED SQLITE3)
@@ -2086,9 +2471,11 @@
         img.onload = () => {
           URL.revokeObjectURL(objectUrl);
 
-          // Redimensiona se necessario para manter desempenho responsivo (max 960px largura)
-          const maxW = 960;
-          const scale = img.width > maxW ? maxW / img.width : 1;
+          // Redimensiona pelo MAIOR lado (max 960px). Limitar so a largura deixava
+          // fotos retrato grandes demais e mudava a deteccao de blocos/ROI.
+          const maxDim = 960;
+          const sourceMax = Math.max(img.width, img.height);
+          const scale = sourceMax > maxDim ? maxDim / sourceMax : 1;
           const w = Math.round(img.width * scale);
           const h = Math.round(img.height * scale);
 
@@ -2719,13 +3106,16 @@
         };
 
         // Transferable ArrayBuffers (zero-copy + detacha buffer da main thread)
+        // assetBase absoluto: o worker inline (Blob URL) nao resolve caminhos relativos.
+        const assetBase = new URL('./', window.location.href).href;
         worker.postMessage(
           {
             rawBytesBuffer: rawCopy,
             rgbaBuffer: rgbaCopy,
             width: rw,
             height: rh,
-            quadrantLabel
+            quadrantLabel,
+            assetBase
           },
           [rawCopy, rgbaCopy]
         );
@@ -2942,20 +3332,29 @@
         const q = appState.activeQuestion;
         if (!art || !q) return;
 
+        const ocr = art.ocr;
+        const quotientReading = ocr && ocr.available && ocr.sectors ? ocr.sectors.quotient : null;
+        const quotientAuto =
+          !!quotientReading &&
+          !!quotientReading.text &&
+          quotientReading.confidence >= OCR_ACCEPT_CONFIDENCE;
+
         document.getElementById('s4-wipe-stats').textContent =
           `Bytes zerados: ${art.wipedBytesCount.toLocaleString('pt-BR')} B | Polilinhas: ${art.polylines.length} (${art.rdpVertices} vertices)`;
         document.getElementById('s4-qexpr').textContent = `${q.id} :: ${q.dividend} : ${q.divisor}`;
         document.getElementById('s4-sector-telemetry').textContent =
           `Tracos por setor -> Dividendo: ${art.sectors.counts.dividend} | Divisor: ${art.sectors.counts.divisor} | Quociente: ${art.sectors.counts.quotient} | Cascata: ${art.sectors.counts.cascade} | Chave (${art.sectors.splitX}, ${art.sectors.splitY}) via ${art.sectors.method}`;
+        renderOcrTelemetry(ocr, quotientAuto);
 
         document.getElementById('sec-contract-log').classList.add('hidden');
         renderVectorViewer();
 
-        // Pre-popula com geometria detectada e campos limpos para edicao ou simulacao rapida
+        // Pre-popula com geometria detectada e campos limpos para edicao ou simulacao rapida.
+        // O quociente so e preenchido quando o OCR local tem confianca suficiente.
         document.getElementById('cal-has-chave').checked = true;
         document.getElementById('cal-dividend').value = appState.activeTree.normDividend;
         document.getElementById('cal-divisor').value = appState.activeTree.normDivisor;
-        document.getElementById('cal-quotient').value = '';
+        document.getElementById('cal-quotient').value = quotientAuto ? quotientReading.text : '';
         document.getElementById('cal-remainder').value = '';
         appState.cascadeDraft = appState.activeTree.steps.map(s => ({
           partialDividend: s.partialDividend,
@@ -2963,6 +3362,33 @@
           partialRemainder: ''
         }));
         renderCascadeEditor();
+      }
+
+      function renderOcrTelemetry(ocr, applied) {
+        const el = document.getElementById('s4-ocr-telemetry');
+        const base = 'text-[11px] rounded border px-2.5 py-1.5 ';
+        if (!ocr || !ocr.available) {
+          el.className = base + 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300';
+          el.textContent = '[OCR local] Modelo indisponivel' +
+            (ocr && ocr.reason ? ' (' + ocr.reason + ')' : '') +
+            '. Preencha o quociente manualmente.';
+          return;
+        }
+        const fmt = name => {
+          const s = ocr.sectors && ocr.sectors[name];
+          if (!s) return 'n/d';
+          if (!s.text) return 'nao lido (' + s.candidateCount + ' candidato(s))';
+          return s.text + ' (' + s.confidence.toFixed(2) + ')';
+        };
+        el.className = base + (applied
+          ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-300'
+          : 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-300');
+        el.textContent = '[OCR local] Dividendo ' + fmt('dividend') +
+          ' | Divisor ' + fmt('divisor') +
+          ' | Quociente ' + fmt('quotient') +
+          (applied
+            ? ' -> quociente preenchido automaticamente; confira antes de avaliar.'
+            : ' -> confianca abaixo de ' + OCR_ACCEPT_CONFIDENCE + '; preencha o quociente manualmente.');
       }
 
       // =========================================================================
