@@ -8,5 +8,17 @@
     "result": "42",
     "operation_hint": "divisao no metodo da chave (ground truth parcial informado pelo usuario)"
   },
+  "expected_geometry": {
+    "comment": "Snapshot do runner (npm run calibrate) na imagem original. O teste usa faixas de tolerancia, nao estes valores exatos.",
+    "working_size": { "width": 540, "height": 960 },
+    "roi": { "x": 116, "y": 196, "w": 408, "h": 296 },
+    "otsu_threshold": 130,
+    "ink_bbox": { "x": 29, "y": 21, "w": 352, "h": 260 },
+    "key_horizontal": { "y": 94, "x0": 191, "x1": 339, "len": 149 },
+    "key_vertical": { "x": 196, "y0": 34, "y1": 94, "len": 61 },
+    "split": { "x": 196, "y": 94 },
+    "split_norm": { "x": 0.474, "y": 0.281 },
+    "method": "L-lines"
+  },
   "status": "baseline"
 }
