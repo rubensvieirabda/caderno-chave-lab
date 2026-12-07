@@ -1068,7 +1068,7 @@
         (b.len - a.len) ||
         (Math.abs(a.y - (minY + bh * 0.30)) - Math.abs(b.y - (minY + bh * 0.30)))
       );
-      const hLine = hCandidates[0] || null;
+      let hLine = hCandidates[0] || null;
 
       // 4. Haste vertical da chave: perto da origem da horizontal e cruzando-a
       const vCandidates = [];
@@ -1109,6 +1109,39 @@
           if (!crosses && distY > nearY) continue;
           const score = v.len - distX * 0.6 - distY * 0.6;
           if (score > bestScore) { bestScore = score; vLine = v; }
+        }
+      }
+
+      if (hasInk && !vLine) {
+        const horizontal = [];
+        const vertical = [];
+        for (const points of polylines) {
+          for (let i = 1; i < points.length; i++) {
+            const [left, right] = [points[i - 1], points[i]].sort((a, b) => a[0] - b[0]);
+            const dx = right[0] - left[0];
+            const dy = Math.abs(right[1] - left[1]);
+            if (dx >= bw * 0.20 && dy <= dx * 0.25) {
+              horizontal.push({ y: left[1], x0: left[0], x1: right[0], len: dx });
+            }
+            if (dy >= bh * 0.12 && dx <= dy * 0.20) {
+              const [top, bottom] = left[1] <= right[1] ? [left, right] : [right, left];
+              vertical.push({ x: bottom[0], y0: top[1], y1: bottom[1], len: dy });
+            }
+          }
+        }
+        const tolerance = Math.max(8, Math.round(Math.min(bw, bh) * 0.025));
+        let bestScore = 0;
+        for (const h of horizontal) {
+          if (h.y > minY + bh * 0.55) continue;
+          for (const v of vertical) {
+            const distance = Math.hypot(v.x - h.x0, v.y1 - h.y);
+            if (distance > tolerance) continue;
+            const score = h.len + v.len - distance * 2;
+            if (score <= bestScore) continue;
+            bestScore = score;
+            hLine = h;
+            vLine = v;
+          }
         }
       }
 
@@ -2641,7 +2674,11 @@
           const areaB = b.w * b.h;
           const smaller = Math.min(areaA, areaB);
           const larger = Math.max(areaA, areaB);
-          return inter >= smaller * 0.15 && smaller >= larger * 0.08;
+          const sideBySide =
+            ix <= Math.min(a.w, b.w) * 0.25 &&
+            iy >= Math.min(a.h, b.h) * 0.75 &&
+            smaller >= larger * 0.4;
+          return (inter >= smaller * 0.15 && smaller >= larger * 0.08) || sideBySide;
         };
         const pending = filtered.slice();
         while (pending.length > 0) {

@@ -7,6 +7,7 @@ import { runCalibration } from '../../scripts/calibration-runner.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const IMAGE = path.join(ROOT, 'prints-calibragem', '001.jpeg');
+const INCLINED_IMAGE = path.join(ROOT, 'prints-calibragem', '002.jpeg');
 const skip = fs.existsSync(IMAGE)
   ? false
   : 'foto local prints-calibragem/001.jpeg ausente (imagem pessoal nao versionada)';
@@ -70,4 +71,14 @@ test('calibragem 001: ROI e chave em L em foto real de caderno', { skip }, async
   assert.equal(r.checks.chaveGeometryDetected, true);
   assert.equal(r.checks.methodIsLLines, true);
   assert.equal(Object.values(r.checks).every(Boolean), true, 'todos os checks do runner devem passar');
+});
+
+test('calibragem 002: seleciona a conta inteira e le o quociente com a chave inclinada', {
+  skip: fs.existsSync(INCLINED_IMAGE) ? false : 'foto local 002.jpeg ausente'
+}, async () => {
+  const result = await runCalibration({ imagePath: INCLINED_IMAGE, silent: true });
+  assert.equal(result.sectors.method, 'L-lines');
+  assert.equal(result.sectors.chaveGeometryDetected, true);
+  assert.equal(result.ocr.sectors.quotient.text, '42');
+  assert.ok(result.ocr.sectors.quotient.confidence >= 0.78);
 });

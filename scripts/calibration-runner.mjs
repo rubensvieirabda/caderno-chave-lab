@@ -252,9 +252,9 @@ export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, 
   const selectedBlock = blocks[0] || {
     x: 0,
     y: 0,
-    w: Math.round(width / 2),
-    h: Math.round(height / 2),
-    label: 'Q1'
+    w: width,
+    h: height,
+    label: 'Folha inteira'
   };
 
   const rx = Math.max(0, Math.round(selectedBlock.x));
