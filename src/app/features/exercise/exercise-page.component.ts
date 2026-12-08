@@ -19,6 +19,7 @@ import {
   buildBrazilianChaveTree,
   decideAudit,
   evaluateChaveAttempt,
+  parseCascadeRows,
   type DiagnosticResult,
   type ExtractedChaveAttempt,
   type QuestionDefinition,
@@ -36,7 +37,10 @@ import { HlmCardDirective } from '../../ui/helm/hlm-card.directive';
 import { getModeMeta } from '../../ui/status-meta';
 import { CalibrationViewerComponent } from './calibration-viewer.component';
 import { CapturePanelComponent, type RoiRect } from './capture-panel.component';
-import { DiagnosticPanelComponent } from './diagnostic-panel.component';
+import {
+  DiagnosticPanelComponent,
+  type AssistedAuditConfirmation
+} from './diagnostic-panel.component';
 import { generateSimulatedNotebookPng } from './simulated-sheet';
 
 type ExerciseStage = 'captura' | 'processamento' | 'calibracao' | 'diagnostico';
@@ -374,6 +378,7 @@ function cropRgbaRect(
               (retryCapture)="stage.set('captura')"
               (retryWorker)="runAudit()"
               (inspectCalibration)="stage.set('calibracao')"
+              (assistedAuditRequested)="runAssistedAudit($event)"
             />
           }
         }
@@ -641,6 +646,65 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
   cancelProcessing(): void {
     this.visionWorker.cancelActive('Processamento cancelado pelo usuário.');
     this.stage.set('captura');
+  }
+
+  runAssistedAudit(confirmed: AssistedAuditConfirmation): void {
+    const q = this.question();
+    const art = this.artifact();
+    if (!q || !art) return;
+
+    const rows = confirmed.cascadeLines.map((text) => ({
+      text,
+      confidence: 1,
+      digits: []
+    }));
+    const parsed = parseCascadeRows(confirmed.dividend, confirmed.quotient, rows);
+    const extracted: ExtractedChaveAttempt = {
+      hasChaveGeometry: true,
+      dividend: confirmed.dividend,
+      divisor: confirmed.divisor,
+      quotient: confirmed.quotient,
+      finalRemainder: parsed.ok ? parsed.finalRemainder : rows[rows.length - 1]?.text ?? '',
+      cascadeSteps: parsed.ok ? parsed.steps : [],
+      rawCascadeRows: confirmed.cascadeLines
+    };
+
+    const tree = buildBrazilianChaveTree(q.dividend, q.divisor, q.mode);
+    const diag = evaluateChaveAttempt(tree, extracted);
+    const assistedDiag: DiagnosticResult = {
+      ...diag,
+      guidance: `${diag.guidance} (Auditoria assistida com revisão manual dos dígitos na Lente.)`
+    };
+
+    this.extractedAttempt.set(extracted);
+    this.provisionalExtracted.set(null);
+    this.provisionalDiagnostic.set(null);
+    this.handwritingPlan.set([]);
+    this.diagnostic.set(assistedDiag);
+    void this.liveAnnouncer.announce(`Auditoria assistida concluída: ${assistedDiag.title}`);
+
+    if (
+      assistedDiag.status === 'CHAVE_COMPLETA' ||
+      assistedDiag.status === 'APROXIMACAO_METODO' ||
+      assistedDiag.status === 'RESULTADO_SEM_CHAVE' ||
+      assistedDiag.status === 'ERRO_NO_ALGORITMO'
+    ) {
+      const outcome = this.sessionStore.recordAuditedAttempt({
+        attemptId: createAttemptId(),
+        sessionToken: this.sessionStore.sessionToken(),
+        questionId: q.id,
+        status: assistedDiag.status,
+        structuralSimilarity: assistedDiag.structuralSimilarity ?? 0,
+        divergenceStep: assistedDiag.divergenceStep,
+        feedbackCode: assistedDiag.feedbackCode,
+        quadrantSelected: `${this.roi().label} (revisão Lens)`,
+        extractedMath: extracted,
+        vectorPaths: art.polylines,
+        pipelineVersion: art.pipelineVersion,
+        createdAt: new Date().toISOString()
+      });
+      this.saveOutcome.set(outcome);
+    }
   }
 
   async runAudit(): Promise<void> {

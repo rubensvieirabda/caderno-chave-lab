@@ -1047,7 +1047,8 @@ export function calibrateChaveWithOpenCv(
 }
 
 export function ocrSectorRects(
-  sectors: Pick<SectorCalibration, 'bbox' | 'splitX' | 'splitY'>,
+  sectors: Pick<SectorCalibration, 'bbox' | 'splitX' | 'splitY'> &
+    Partial<Pick<SectorCalibration, 'hLine' | 'vLine'>>,
   width: number,
   height: number
 ): Record<'dividend' | 'divisor' | 'quotient' | 'cascade', SectorRect | null> {
@@ -1060,6 +1061,20 @@ export function ocrSectorRects(
   const splitY = Math.max(minY, Math.min(maxY, sectors.splitY));
   const m = Math.max(2, Math.round(Math.min(width, height) * 0.012));
 
+  // Quando as hastes V e H existem (foto de página inteira), restringe os bolsões
+  // superiores e do quociente à vizinhança da chave, evitando cabeçalhos/espirais.
+  const vLine = sectors.vLine ?? null;
+  const hLine = sectors.hLine ?? null;
+  const vLen = vLine ? Math.max(36, vLine.len) : 0;
+  const topBandY0 = vLine ? Math.max(minY, Math.round(vLine.y0 - vLen * 0.65)) : minY;
+  const rightBandX1 = hLine
+    ? Math.min(maxX, Math.round(Math.max(hLine.x1 + vLen * 0.6, splitX + hLine.len * 1.25)))
+    : maxX;
+  const quotientY1 =
+    vLine && hLine
+      ? Math.min(maxY, Math.round(splitY + Math.max(vLen * 2.0, hLine.len * 1.15)))
+      : maxY;
+
   const make = (x0: number, y0: number, x1: number, y1: number): SectorRect | null => {
     const rect: SectorRect = {
       x0: Math.max(0, Math.min(width, x0)),
@@ -1071,9 +1086,9 @@ export function ocrSectorRects(
   };
 
   return {
-    dividend: make(minX, minY, splitX - m, splitY - m),
-    divisor: make(splitX + m, minY, maxX, splitY - m),
-    quotient: make(splitX + m, splitY + m, maxX, maxY),
+    dividend: make(minX, topBandY0, splitX - m, splitY - m),
+    divisor: make(splitX + m, topBandY0, rightBandX1, splitY - m),
+    quotient: make(splitX + m, splitY + m, rightBandX1, quotientY1),
     cascade: make(minX, splitY + 1, splitX - m, maxY + 1)
   };
 }
@@ -1401,7 +1416,8 @@ export function extractSectorDigits(
   mask: Uint8Array,
   width: number,
   height: number,
-  sectors: Pick<SectorCalibration, 'bbox' | 'splitX' | 'splitY'>
+  sectors: Pick<SectorCalibration, 'bbox' | 'splitX' | 'splitY'> &
+    Partial<Pick<SectorCalibration, 'hLine' | 'vLine'>>
 ): ExtractedSectors {
   const rects = ocrSectorRects(sectors, width, height);
   const names = ['dividend', 'divisor', 'quotient', 'cascade'] as const;

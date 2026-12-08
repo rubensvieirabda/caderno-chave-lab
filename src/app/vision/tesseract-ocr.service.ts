@@ -15,33 +15,76 @@ export interface TesseractSectorHit {
   digits: OcrDigitReading[];
 }
 
-const MAX_SECTOR_DIM = 420;
+const MAX_SECTOR_DIM = 460;
+
+function computeOtsuThreshold(hist: Int32Array, total: number): number {
+  let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sumB = 0;
+  let wB = 0;
+  let maxVar = -1;
+  let thresh = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (wB === 0) continue;
+    const wF = total - wB;
+    if (wF === 0) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB;
+    const mF = (sum - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > maxVar) {
+      maxVar = between;
+      thresh = t;
+    }
+  }
+  return thresh;
+}
 
 /**
- * Converte um recorte RGBA de um setor em um canvas de alto contraste (tinta escura
- * sobre fundo branco com borda generosa) otimizado para o LSTM do Tesseract.js.
+ * Converte um recorte RGBA de um setor em um canvas tight-cropped de alto contraste
+ * (binarização Otsu local + margem branca generosa) otimizado para o LSTM do Tesseract.js.
  */
 function buildHighContrastSectorCanvas(
   rgba: Uint8ClampedArray,
   imgW: number,
   imgH: number,
   rect: { x0: number; y0: number; x1: number; y1: number },
-  scale = 2,
-  pad = 24
+  digitHints: readonly OcrDigitReading[] = [],
+  pad = 28
 ): { canvas: HTMLCanvasElement; scale: number; pad: number; rx0: number; ry0: number } | null {
   if (typeof document === 'undefined') return null;
-  const rx0 = Math.max(0, Math.min(imgW - 1, Math.floor(rect.x0)));
-  const ry0 = Math.max(0, Math.min(imgH - 1, Math.floor(rect.y0)));
-  const rx1 = Math.max(rx0 + 1, Math.min(imgW, Math.ceil(rect.x1)));
-  const ry1 = Math.max(ry0 + 1, Math.min(imgH, Math.ceil(rect.y1)));
+
+  let rx0 = Math.max(0, Math.min(imgW - 1, Math.floor(rect.x0)));
+  let ry0 = Math.max(0, Math.min(imgH - 1, Math.floor(rect.y0)));
+  let rx1 = Math.max(rx0 + 1, Math.min(imgW, Math.ceil(rect.x1)));
+  let ry1 = Math.max(ry0 + 1, Math.min(imgH, Math.ceil(rect.y1)));
+
+  // Se o OpenCV já localizou caixas candidatas no setor, faz tight-crop ao redor delas
+  // para eliminar bordas de folha, pautas distantes e grandes áreas vazias.
+  if (digitHints.length > 0) {
+    let hx0 = Infinity;
+    let hy0 = Infinity;
+    let hx1 = -Infinity;
+    let hy1 = -Infinity;
+    for (const d of digitHints) {
+      hx0 = Math.min(hx0, d.bbox.x);
+      hy0 = Math.min(hy0, d.bbox.y);
+      hx1 = Math.max(hx1, d.bbox.x + d.bbox.w);
+      hy1 = Math.max(hy1, d.bbox.y + d.bbox.h);
+    }
+    const margin = 10;
+    rx0 = Math.max(rx0, Math.floor(hx0 - margin));
+    ry0 = Math.max(ry0, Math.floor(hy0 - margin));
+    rx1 = Math.min(rx1, Math.ceil(hx1 + margin));
+    ry1 = Math.min(ry1, Math.ceil(hy1 + margin));
+  }
+
   const rw = rx1 - rx0;
   const rh = ry1 - ry0;
   if (rw < 4 || rh < 4) return null;
 
-  const effectiveScale = Math.min(scale, MAX_SECTOR_DIM / Math.max(rw, rh, 1));
-  const outScale = Math.max(1, effectiveScale);
-
-  // Calcula luminância + percentis locais (5% e 92%) para normalizar sombra/papel
+  // Luminância local + Otsu para separar tinta escura de papel pautado/sombreado
   const gray = new Uint8Array(rw * rh);
   const hist = new Int32Array(256);
   for (let y = 0; y < rh; y++) {
@@ -55,51 +98,65 @@ function buildHighContrastSectorCanvas(
     }
   }
 
-  const total = rw * rh;
-  let acc = 0;
-  let lo = 0;
-  let hi = 255;
-  for (let i = 0; i < 256; i++) {
-    acc += hist[i];
-    if (acc >= total * 0.03) {
-      lo = i;
-      break;
+  const otsuT = computeOtsuThreshold(hist, rw * rh);
+  const cutoff = Math.max(40, Math.min(210, Math.round(otsuT * 0.96)));
+
+  // Encontra bbox real da tinta binarizada para remover margens mortas adicionais
+  let ix0 = rw;
+  let iy0 = rh;
+  let ix1 = 0;
+  let iy1 = 0;
+  let inkPixels = 0;
+  for (let y = 0; y < rh; y++) {
+    const row = y * rw;
+    for (let x = 0; x < rw; x++) {
+      if (gray[row + x] <= cutoff) {
+        inkPixels++;
+        if (x < ix0) ix0 = x;
+        if (y < iy0) iy0 = y;
+        if (x > ix1) ix1 = x;
+        if (y > iy1) iy1 = y;
+      }
     }
   }
-  acc = 0;
-  for (let i = 255; i >= 0; i--) {
-    acc += hist[i];
-    if (acc >= total * 0.1) {
-      hi = i;
-      break;
-    }
-  }
-  const span = Math.max(24, hi - lo);
+  if (inkPixels < 8) return null;
+
+  const tx0 = Math.max(0, ix0 - 4);
+  const ty0 = Math.max(0, iy0 - 4);
+  const tx1 = Math.min(rw, ix1 + 5);
+  const ty1 = Math.min(rh, iy1 + 5);
+  const tw = Math.max(4, tx1 - tx0);
+  const th = Math.max(4, ty1 - ty0);
+
+  // Escala ideal para Tesseract LSTM (~68-90px de altura dos dígitos)
+  const desiredScale = th < 56 ? 72 / Math.max(12, th) : 1.5;
+  const outScale = Math.max(1, Math.min(3.5, desiredScale, MAX_SECTOR_DIM / Math.max(tw, th, 1)));
 
   const srcCanvas = document.createElement('canvas');
-  srcCanvas.width = rw;
-  srcCanvas.height = rh;
+  srcCanvas.width = tw;
+  srcCanvas.height = th;
   const srcCtx = srcCanvas.getContext('2d');
   if (!srcCtx) return null;
 
-  const imgData = srcCtx.createImageData(rw, rh);
+  const imgData = srcCtx.createImageData(tw, th);
   const out = imgData.data;
-  for (let i = 0; i < gray.length; i++) {
-    // Normaliza contraste preservando anti-aliasing natural dos dígitos manuscritos
-    let norm = Math.round(((gray[i] - lo) * 255) / span);
-    if (norm < 0) norm = 0;
-    if (norm > 255) norm = 255;
-    if (norm > 185) norm = 255; // limpa fundo do papel para branco puro
-    const p = i * 4;
-    out[p] = norm;
-    out[p + 1] = norm;
-    out[p + 2] = norm;
-    out[p + 3] = 255;
+  for (let y = 0; y < th; y++) {
+    const srcRow = (ty0 + y) * rw;
+    for (let x = 0; x < tw; x++) {
+      const g = gray[srcRow + tx0 + x];
+      // Tinta preta pura, papel branco puro, com leve transição para manter bordas suaves
+      const val = g <= cutoff ? 0 : g <= cutoff + 24 ? Math.round(((g - cutoff) / 24) * 255) : 255;
+      const p = (y * tw + x) * 4;
+      out[p] = val;
+      out[p + 1] = val;
+      out[p + 2] = val;
+      out[p + 3] = 255;
+    }
   }
   srcCtx.putImageData(imgData, 0, 0);
 
-  const cw = Math.round(rw * outScale) + pad * 2;
-  const ch = Math.round(rh * outScale) + pad * 2;
+  const cw = Math.round(tw * outScale) + pad * 2;
+  const ch = Math.round(th * outScale) + pad * 2;
   const canvas = document.createElement('canvas');
   canvas.width = cw;
   canvas.height = ch;
@@ -112,11 +169,11 @@ function buildHighContrastSectorCanvas(
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, cw, ch);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(srcCanvas, pad, pad, Math.round(rw * outScale), Math.round(rh * outScale));
+  ctx.drawImage(srcCanvas, pad, pad, Math.round(tw * outScale), Math.round(th * outScale));
 
   srcCanvas.width = 1;
   srcCanvas.height = 1;
-  return { canvas, scale: outScale, pad, rx0, ry0 };
+  return { canvas, scale: outScale, pad, rx0: rx0 + tx0, ry0: ry0 + ty0 };
 }
 
 function makeFallbackDigitBoxes(
@@ -260,11 +317,6 @@ export class TesseractOcrService {
       };
       let upgradedAny = false;
 
-      await worker.setParameters({
-        tessedit_char_whitelist: '0123456789',
-        tessedit_pageseg_mode: PSM.SINGLE_LINE
-      });
-
       for (const name of ['dividend', 'divisor', 'quotient'] as const) {
         const current = nextSectors[name];
         if (!current.rect) continue;
@@ -275,14 +327,18 @@ export class TesseractOcrService {
           roiRgba,
           artifact.width,
           artifact.height,
-          current.rect
+          current.rect,
+          current.digits
+        );
+        onLog?.(
+          `[TESS] ${name}: ONNX="${current.text || '—'}"(${Math.round(current.confidence * 100)}%) | Tesseract="${hit?.text || '—'}"(${Math.round((hit?.confidence ?? 0) * 100)}%).`
         );
         const fused = fuseSingleSector(current, hit);
         if (fused.upgraded) {
           nextSectors[name] = fused.sector;
           upgradedAny = true;
           onLog?.(
-            `[TESS] Setor ${name} refinado: "${fused.sector.text}" (${Math.round(fused.sector.confidence * 100)}%).`
+            `[TESS] Setor ${name} atualizado para "${fused.sector.text}" (${Math.round(fused.sector.confidence * 100)}%).`
           );
         }
       }
@@ -299,28 +355,25 @@ export class TesseractOcrService {
           roiRgba,
           artifact.width,
           artifact.height,
-          cascadeRect
+          cascadeRect,
+          nextSectors.cascade.digits
         );
         if (tessRows.length > 0) {
+          onLog?.(
+            `[TESS] Cascata Tesseract (${tessRows.length} linha(s)): ${tessRows.map((r) => `${r.text}(${Math.round(r.confidence * 100)}%)`).join(' · ')}.`
+          );
           if (nextCascadeRows.length === 0) {
             nextCascadeRows = tessRows;
             upgradedAny = true;
-            onLog?.(
-              `[TESS] Cascata recuperada (${tessRows.length} linha(s)): ${tessRows.map((r) => r.text).join(' · ')}.`
-            );
           } else {
-            // Atualiza linhas individuais cuja confiança ONNX ficou abaixo de 0.78
             const tessAvg =
               tessRows.reduce((acc, r) => acc + r.confidence, 0) / Math.max(1, tessRows.length);
             const onnxAvg =
               nextCascadeRows.reduce((acc, r) => acc + r.confidence, 0) /
               Math.max(1, nextCascadeRows.length);
-            if (tessRows.length >= 2 && tessAvg > onnxAvg + 0.08 && tessAvg >= 0.7) {
+            if (tessRows.length >= 2 && tessAvg > onnxAvg + 0.05 && tessAvg >= 0.65) {
               nextCascadeRows = tessRows;
               upgradedAny = true;
-              onLog?.(
-                `[TESS] Cascata refinada por bloco: ${tessRows.map((r) => r.text).join(' · ')}.`
-              );
             }
           }
         }
@@ -351,17 +404,32 @@ export class TesseractOcrService {
     rgba: Uint8ClampedArray,
     w: number,
     h: number,
-    rect: { x0: number; y0: number; x1: number; y1: number }
+    rect: { x0: number; y0: number; x1: number; y1: number },
+    digitHints: readonly OcrDigitReading[]
   ): Promise<TesseractSectorHit | null> {
-    const built = buildHighContrastSectorCanvas(rgba, w, h, rect, 2, 24);
+    const built = buildHighContrastSectorCanvas(rgba, w, h, rect, digitHints, 28);
     if (!built) return null;
     try {
-      const res = await worker.recognize(built.canvas, undefined, { text: true, blocks: true });
-      const rawDigits = (res.data.text || '').replace(/\D+/g, '');
-      if (!rawDigits) return null;
-      const conf = Number(Math.max(0, Math.min(0.99, (res.data.confidence || 0) / 100)).toFixed(4));
-      const digits = this.extractSymbolDigits(res.data, rawDigits, conf, built, rect);
-      return { text: rawDigits, confidence: conf, digits };
+      let best: TesseractSectorHit | null = null;
+      for (const psm of [PSM.SINGLE_LINE, PSM.SINGLE_WORD, PSM.SPARSE_TEXT]) {
+        await worker.setParameters({
+          tessedit_char_whitelist: '0123456789',
+          tessedit_pageseg_mode: psm
+        });
+        const res = await worker.recognize(built.canvas, undefined, { text: true, blocks: true });
+        const rawDigits = (res.data.text || '').replace(/\D+/g, '');
+        if (!rawDigits) continue;
+        const conf = Number(Math.max(0, Math.min(0.99, (res.data.confidence || 0) / 100)).toFixed(4));
+        if (!best || conf > best.confidence) {
+          best = {
+            text: rawDigits,
+            confidence: conf,
+            digits: this.extractSymbolDigits(res.data, rawDigits, conf, built, rect)
+          };
+        }
+        if (conf >= 0.8) break;
+      }
+      return best;
     } finally {
       built.canvas.width = 1;
       built.canvas.height = 1;
@@ -373,9 +441,10 @@ export class TesseractOcrService {
     rgba: Uint8ClampedArray,
     w: number,
     h: number,
-    rect: { x0: number; y0: number; x1: number; y1: number }
+    rect: { x0: number; y0: number; x1: number; y1: number },
+    digitHints: readonly OcrDigitReading[]
   ): Promise<CascadeRowReading[]> {
-    const built = buildHighContrastSectorCanvas(rgba, w, h, rect, 2, 24);
+    const built = buildHighContrastSectorCanvas(rgba, w, h, rect, digitHints, 28);
     if (!built) return [];
     try {
       await worker.setParameters({
