@@ -16,6 +16,8 @@ export type CascadeParseResult =
 /**
  * Converte as linhas da cascata lidas pelo OCR (preservando tokens brutos como
  * "06" e "04") em passos estruturados da divisão pelo Método da Chave.
+ * Suporta tanto o método longo com subtrações explícitas (`2 * quociente` linhas)
+ * quanto o método breve com subtração mental (`quociente` linhas).
  */
 export function parseCascadeRows(
   dividend: string,
@@ -23,7 +25,10 @@ export function parseCascadeRows(
   rows: CascadeRowReading[]
 ): CascadeParseResult {
   const firstLength = dividend.length - quotient.length + 1;
-  if (firstLength < 1 || rows.length !== quotient.length * 2) {
+  const isExplicitMode = rows.length === quotient.length * 2;
+  const isShortMode = rows.length === quotient.length;
+
+  if (firstLength < 1 || (!isExplicitMode && !isShortMode)) {
     return {
       ok: false,
       reason: 'As linhas da cascata não puderam ser confirmadas pela foto.',
@@ -35,8 +40,8 @@ export function parseCascadeRows(
   let partialDividend = dividend.slice(0, firstLength);
 
   for (let i = 0; i < quotient.length; i++) {
-    const subtractedProduct = rows[i * 2].text;
-    const nextRow = rows[i * 2 + 1].text;
+    const subtractedProduct = isExplicitMode ? rows[i * 2].text : '';
+    const nextRow = isExplicitMode ? rows[i * 2 + 1].text : rows[i].text;
     const isLast = i === quotient.length - 1;
 
     if (!isLast && !nextRow.endsWith(dividend[firstLength + i])) {

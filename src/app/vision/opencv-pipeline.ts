@@ -217,9 +217,9 @@ export function preprocessAndBinarizeWithOpenCv(
         }
       }
     } else if (normOtsuT > 65) {
-      const thinT = Math.max(32, Math.round(normOtsuT * 0.32));
+      const thinT = globalOtsuT > 155 ? Math.max(40, Math.round(normOtsuT * 0.6)) : Math.max(32, Math.round(normOtsuT * 0.32));
       for (let i = 0; i < binary.length; i++) {
-        if (globalData[i] > 0 || normData[i] >= thinT) {
+        if ((globalOtsuT <= 155 && globalData[i] > 0) || normData[i] >= thinT) {
           binary[i] = 1;
           binaryInk++;
         }
@@ -267,6 +267,75 @@ export function preprocessAndBinarizeWithOpenCv(
         }
       }
       y = bandEnd;
+    }
+
+    // Remoção OpenCV de pautas finas inclinadas (±12°) atravessando a largura da folha
+    const ruled255 = new Uint8Array(cleaned.length);
+    for (let i = 0; i < cleaned.length; i++) ruled255[i] = cleaned[i] ? 255 : 0;
+    const ruledMat = cv['matFromArray'](height, width, cv['CV_8UC1'], ruled255);
+    mats.push(ruledMat);
+    const ruledLinesMat = new cv['Mat']();
+    mats.push(ruledLinesMat);
+    cv['HoughLinesP'](
+      ruledMat,
+      ruledLinesMat,
+      1,
+      Math.PI / 180,
+      Math.max(40, Math.round(width * 0.45)),
+      Math.max(40, Math.round(width * 0.68)),
+      Math.max(36, Math.round(width * 0.12))
+    );
+    const rData = ruledLinesMat['data32S'] as Int32Array;
+    for (let li = 0; li < Number(ruledLinesMat['rows']); li++) {
+      let lx0 = rData[li * 4];
+      let ly0 = rData[li * 4 + 1];
+      let lx1 = rData[li * 4 + 2];
+      let ly1 = rData[li * 4 + 3];
+      if (lx1 < lx0) {
+        [lx0, lx1] = [lx1, lx0];
+        [ly0, ly1] = [ly1, ly0];
+      }
+      const dx = lx1 - lx0;
+      const dy = ly1 - ly0;
+      const angle = Math.abs((Math.atan2(dy, dx) * 180) / Math.PI);
+      // Somente linhas contínuas atravessando de margem a margem da ROI (nunca a haste da chave)
+      if (angle > 12 || lx0 > width * 0.14 || lx1 < width * 0.86 || dx < width * 0.72) {
+        continue;
+      }
+      const colsHits: Array<{ x: number; top: number; bot: number }> = [];
+      let hitCols = 0;
+      const startX = Math.max(0, lx0);
+      const endX = Math.min(width - 1, lx1);
+      for (let x = startX; x <= endX; x++) {
+        const yEst = Math.round(ly0 + (dy * (x - lx0)) / Math.max(1, dx));
+        let yHit = -1;
+        for (let oy = 0; oy <= 5; oy++) {
+          const candidates = oy === 0 ? [yEst] : [yEst - oy, yEst + oy];
+          for (const cy of candidates) {
+            if (cy >= 0 && cy < height && cleaned[cy * width + x]) {
+              yHit = cy;
+              break;
+            }
+          }
+          if (yHit !== -1) break;
+        }
+        if (yHit === -1) continue;
+        hitCols++;
+        let top = yHit;
+        let bot = yHit;
+        while (top > 0 && cleaned[(top - 1) * width + x] && yHit - top < 6) top--;
+        while (bot + 1 < height && cleaned[(bot + 1) * width + x] && bot - yHit < 6) bot++;
+        if (bot - top + 1 <= 4) {
+          colsHits.push({ x, top, bot });
+        }
+      }
+      if (hitCols < (endX - startX + 1) * 0.72) continue;
+      for (const hit of colsHits) {
+        for (let yy = hit.top; yy <= hit.bot; yy++) {
+          cleaned[yy * width + hit.x] = 0;
+          removedLinePixels++;
+        }
+      }
     }
 
     // Remoção de ruído isolado (<= 3 px) via connectedComponentsWithStats do OpenCV
@@ -491,7 +560,7 @@ function detectChaveCandidates(
       const len = Math.hypot(dx, dy);
       const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
       const cy = (y0 + y1) / 2;
-      if (Math.abs(angleDeg) <= 18 && len >= bw * 0.16 && cy <= minY + bh * 0.65) {
+      if (Math.abs(angleDeg) <= 18 && len >= bw * 0.12 && cy <= minY + bh * 0.65) {
         hCandidates.push({
           y: Math.round(cy),
           y0,
@@ -553,7 +622,7 @@ function detectChaveCandidates(
 
   // 2. Candidatos via projeção 1D (estabilidade em hastes retas)
   const hGap = Math.max(4, Math.round(bw * 0.015));
-  const hMinLen = Math.max(24, Math.round(bw * 0.18));
+  const hMinLen = Math.max(18, Math.round(bw * 0.12));
   const hBand = new Uint8Array(bw);
   const yLimit = Math.min(height - 2, minY + Math.round(bh * 0.65));
   for (let y = Math.max(1, minY + 1); y <= yLimit; y++) {
@@ -672,7 +741,7 @@ function detectChaveCandidates(
       if (!crosses && distY > maxCornerDistY) continue;
 
       // Garante que H se estende majoritariamente para a direita de V (não é barra de subtração à esquerda)
-      if (h.x1 - v.x < bw * 0.15) continue;
+      if (h.x1 - v.x < bw * 0.11) continue;
 
       const orthoDiff = Math.abs(h.angleDeg + v.angleDeg);
       if (orthoDiff > 22) continue;
@@ -976,15 +1045,16 @@ export function filterDigitComponents(
 ): InkComponent[] {
   const rw = rect.x1 - rect.x0;
   const rh = rect.y1 - rect.y0;
-  const minArea = Math.max(10, Math.round(rw * rh * 0.0008));
-  const minH = Math.max(6, Math.round(rh * 0.06));
+  const minDim = Math.min(rw, rh);
+  const minArea = Math.max(10, Math.min(60, Math.round(rw * rh * 0.0008)));
+  const minH = Math.max(6, Math.min(18, Math.round(minDim * 0.06)));
 
   const isEdgeSliver = (c: InkComponent) => {
     const nearLeft = c.minX <= rect.x0 + 1;
     const nearRight = c.maxX >= rect.x1 - 2;
     const nearTop = c.minY <= rect.y0 + 1;
     const nearBottom = c.maxY >= rect.y1 - 2;
-    const thinV = c.w <= Math.max(3, Math.round(rh * 0.06));
+    const thinV = c.w <= Math.max(3, Math.round(minDim * 0.06));
     const thinH = c.h <= Math.max(3, Math.round(rw * 0.02));
     return ((nearLeft || nearRight) && thinV) || ((nearTop || nearBottom) && thinH);
   };
@@ -1001,7 +1071,7 @@ export function filterDigitComponents(
   if (base.length <= 1) return base;
   const heights = base.map((c) => c.h).sort((a, b) => a - b);
   const upperMedianH = heights[Math.floor(heights.length * 0.6)];
-  // Descarta pontos/pingos isolados (< 25% da altura típica) que não sejam traços úteis
+  // Descarta pontos/pingos isolados (< 28% da altura típica) ou sinais '-' horizontais curtos
   return base.filter((c) => c.h >= Math.max(minH, upperMedianH * 0.28) || c.area >= upperMedianH * 2);
 }
 
@@ -1119,10 +1189,10 @@ export function renderDigit28(
     }
   }
 
-  // Preservação de traços finos em imagens grandes antes da redução para 20x20
+  // Preservação de traços finos em imagens grandes ou dígitos estreitos ('1') antes da redução para 20x20
   const maxSide = Math.max(bw, bh);
   const fillRatio = rawInk / Math.max(1, bw * bh);
-  if (maxSide > 48 && fillRatio < 0.18) {
+  if ((maxSide > 48 && fillRatio < 0.18) || (bw / bh < 0.42 && maxSide >= 28 && fillRatio < 0.25)) {
     const passes = maxSide >= 70 && fillRatio < 0.14 ? 2 : 1;
     for (let p = 0; p < passes; p++) {
       const next = new Uint8Array(local);
@@ -1139,7 +1209,8 @@ export function renderDigit28(
   }
 
   const scale = OCR_INNER_SIZE / Math.max(bw, bh);
-  const xStretch = bw / bh < 0.58 ? 1.12 : 1.0;
+  const aspect = bw / bh;
+  const xStretch = aspect >= 0.4 && aspect < 0.58 ? 1.12 : 1.0;
   const nw = Math.max(1, Math.min(OCR_INNER_SIZE, Math.round(bw * scale * xStretch)));
   const nh = Math.max(1, Math.min(OCR_INNER_SIZE, Math.round(bh * scale)));
   const out = new Float32Array(784);
@@ -1176,12 +1247,13 @@ export function renderDigit28(
     }
   }
 
+  const nbWeight = aspect < 0.4 ? 0.25 : 0.5;
   const reinforced = out.slice();
   for (let y = 1; y < 27; y++) {
     for (let x = 1; x < 27; x++) {
       const i = y * 28 + x;
       const neighbor = Math.max(out[i - 1], out[i + 1], out[i - 28], out[i + 28]);
-      reinforced[i] = Math.max(out[i], neighbor * 0.5);
+      reinforced[i] = Math.max(out[i], neighbor * nbWeight);
     }
   }
 

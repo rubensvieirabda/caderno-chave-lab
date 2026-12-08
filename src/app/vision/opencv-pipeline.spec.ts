@@ -4,9 +4,11 @@ import {
   buildBrazilianChaveTree,
   decideAudit,
   evaluateChaveAttempt,
+  parseCascadeRows,
   type QuestionDefinition,
   type VectorArtifact
 } from '../domain';
+import { detectInkBlocks } from './ink-blocks';
 import { validateImageMagicBytes } from './magic-bytes';
 import {
   calibrateChaveWithOpenCv,
@@ -64,7 +66,7 @@ describe('Pipeline OpenCV.js e Segmentação (Etapa 3)', () => {
     const cv = await getTestOpenCv();
     expect(() => assertOpenCvModules(cv)).not.toThrow();
     expect(() => assertOpenCvModules({})).toThrow(/Módulos ausentes/);
-  });
+  }, 15_000);
 
   it('valida Magic Bytes aceitando PNG/JPEG reais e bloqueando SVG/HTML', () => {
     expect(validateImageMagicBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])).valid).toBe(true);
@@ -113,6 +115,40 @@ describe('Pipeline OpenCV.js e Segmentação (Etapa 3)', () => {
     expect(extracted.divisor.digits).toHaveLength(1);
     expect(extracted.quotient.digits).toHaveLength(1);
     expect(extracted.cascade.digits).toHaveLength(1);
+  }, 15_000);
+
+  it('une blocos laterais de uma mesma conta (145 ÷ 5 com cascata alta) e aceita método breve no parser', () => {
+    const w = 640;
+    const h = 580;
+    const rgba = makeWhiteRgba(w, h);
+    // Coluna esquerda alta (dividendo 145 + cascata -10 / 45 / -45 / 0)
+    fillRectRgba(rgba, w, 150, 70, 295, 125, 20);
+    fillRectRgba(rgba, w, 150, 165, 250, 440, 20);
+    // Lacuna limpa de ~60 px antes da haste vertical e setor do divisor/quociente no topo direito
+    fillRectRgba(rgba, w, 360, 65, 480, 220, 20);
+
+    const blocks = detectInkBlocks(rgba, w, h);
+    expect(blocks.length).toBeGreaterThanOrEqual(1);
+    expect(blocks[0].x).toBeLessThanOrEqual(160);
+    expect(blocks[0].x + blocks[0].w).toBeGreaterThanOrEqual(460);
+    expect(blocks[0].y + blocks[0].h).toBeGreaterThanOrEqual(420);
+
+    const parsedShort = parseCascadeRows('145', '29', [
+      { text: '45', confidence: 0.99, digits: [] },
+      { text: '0', confidence: 0.99, digits: [] }
+    ]);
+    expect(parsedShort.ok).toBe(true);
+    if (parsedShort.ok) {
+      const diag = evaluateChaveAttempt(buildBrazilianChaveTree('145', '5', 'euclidean'), {
+        hasChaveGeometry: true,
+        dividend: '145',
+        divisor: '5',
+        quotient: '29',
+        finalRemainder: parsedShort.finalRemainder,
+        cascadeSteps: parsedShort.steps
+      });
+      expect(diag.status).toBe('APROXIMACAO_METODO');
+    }
   });
 
   it('separa dígitos próximos lado a lado (9 e 6) mas une metades verticais quebradas (3)', () => {

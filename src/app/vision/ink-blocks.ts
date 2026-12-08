@@ -167,6 +167,26 @@ export function detectInkBlocks(
     const smaller = Math.min(areaA, areaB);
     const larger = Math.max(areaA, areaB);
 
+    // Par lateral na mesma conta da chave: dividendo/cascata à esquerda + divisor/chave/quociente no topo direito
+    if (iy > 0) {
+      const hGap = Math.max(a.x - bx1, b.x - ax1);
+      const leftBox = a.x <= b.x ? a : b;
+      const rightBox = a.x <= b.x ? b : a;
+      const alignedTopRatio = iy / Math.max(1, Math.min(leftBox.h, rightBox.h));
+      const isLeftFullMarginBar = leftBox.w <= 36 && leftBox.h >= h * 0.75;
+      if (
+        !isLeftFullMarginBar &&
+        ix <= Math.min(leftBox.w, rightBox.w) * 0.25 &&
+        hGap <= Math.round(w * 0.08) &&
+        alignedTopRatio >= 0.55 &&
+        rightBox.y >= leftBox.y - Math.round(h * 0.04) &&
+        rightBox.y <= leftBox.y + Math.round(leftBox.h * 0.25) &&
+        smaller >= larger * 0.14
+      ) {
+        return true;
+      }
+    }
+
     // Resto inferior alinhado verticalmente sob a mesma coluna da conta
     if (ix > 0 && iy <= 0) {
       const vGap = Math.max(a.y - by1, b.y - ay1);

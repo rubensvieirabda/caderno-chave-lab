@@ -254,11 +254,15 @@ export class CalibrationViewerComponent {
     const art = this.artifact();
     if (!art) return [];
     const s = art.ocr.sectors;
+    const rows = art.ocr.cascadeRows;
+    const cascadeText = rows.length > 0 ? rows.map((r) => r.text).join(' · ') : s.cascade.text;
+    const cascadeConf =
+      rows.length > 0 ? Math.min(...rows.map((r) => r.confidence)) : s.cascade.confidence;
     return [
       { label: 'Dividendo', text: s.dividend.text, confidence: s.dividend.confidence, count: s.dividend.candidateCount, confident: s.dividend.confidence >= OCR_ACCEPT_CONFIDENCE },
       { label: 'Divisor', text: s.divisor.text, confidence: s.divisor.confidence, count: s.divisor.candidateCount, confident: s.divisor.confidence >= OCR_ACCEPT_CONFIDENCE },
       { label: 'Quociente', text: s.quotient.text, confidence: s.quotient.confidence, count: s.quotient.candidateCount, confident: s.quotient.confidence >= OCR_ACCEPT_CONFIDENCE },
-      { label: 'Cascata', text: s.cascade.text, confidence: s.cascade.confidence, count: s.cascade.candidateCount, confident: art.ocr.cascadeRows.every((r) => r.confidence >= OCR_ACCEPT_CONFIDENCE) }
+      { label: 'Cascata', text: cascadeText, confidence: cascadeConf, count: s.cascade.candidateCount, confident: rows.length > 0 && cascadeConf >= OCR_ACCEPT_CONFIDENCE }
     ];
   });
 }
