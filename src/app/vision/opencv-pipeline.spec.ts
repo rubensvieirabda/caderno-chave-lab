@@ -14,13 +14,16 @@ import { validateImageMagicBytes } from './magic-bytes';
 import {
   analyzePaperCapture,
   enhanceNotebookPhotoWithOpenCv,
-  enhanceNotebookRgbaFast
+  enhanceNotebookRgbaFast,
+  isHighlightAnnotationPixel
 } from './notebook-enhancer';
-import { fuseSingleSector } from './tesseract-ocr.service';
+import { buildCleanMaskSectorCrop, fuseSingleSector } from './tesseract-fusion';
 import {
   calibrateChaveWithOpenCv,
   extractSectorDigits,
+  filterDigitComponents,
   groupDigitComponents,
+  ocrSectorRects,
   preprocessAdaptiveWithOpenCv,
   preprocessAndBinarizeWithOpenCv,
   resizeRgbaWithOpenCv,
@@ -491,5 +494,136 @@ describe('Pipeline OpenCV.js e Segmentação (Etapa 3)', () => {
     const fast = enhanceNotebookRgbaFast(notebook, w, h);
     expect(fast.report.applied).toBe(true);
     expect(analyzePaperCapture(fast.rgba, w, h).illuminationSpread).toBeLessThan(nbAnalysis.illuminationSpread);
+  }, 15_000);
+
+  it('isola papel de fundo colorido, funde cascata espaçada e neutraliza arco laranja (ISS-001/002/004)', async () => {
+    const cv = await getTestOpenCv();
+    const w = 520;
+    const h = 640;
+    const rgba = makeWhiteRgba(w, h);
+
+    // Topo colorido/escuro simulando tecido estampado/borracha fora da folha (y < 140)
+    for (let y = 0; y < 140; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = (y * w + x) * 4;
+        rgba[p] = 210;
+        rgba[p + 1] = 40;
+        rgba[p + 2] = 60;
+        rgba[p + 3] = 255;
+      }
+    }
+    // Cabeçalho da conta (dividendo + chave + quociente) no meio da folha
+    fillRectRgba(rgba, w, 120, 210, 360, 330, 25);
+    // Segundo passo da cascata espaçado verticalmente abaixo da coluna esquerda
+    fillRectRgba(rgba, w, 140, 390, 220, 520, 25);
+
+    const blocks = detectInkBlocks(rgba, w, h);
+    expect(blocks.length).toBeGreaterThanOrEqual(1);
+    expect(blocks[0].y).toBeGreaterThanOrEqual(130);
+    expect(blocks[0].y + blocks[0].h).toBeGreaterThanOrEqual(500);
+
+    // Arco laranja brilhante é neutralizado sem afetar tinta preta ou caneta azul BIC
+    expect(isHighlightAnnotationPixel(250, 125, 35)).toBe(true);
+    expect(isHighlightAnnotationPixel(24, 52, 145)).toBe(false);
+    expect(isHighlightAnnotationPixel(45, 45, 45)).toBe(false);
+
+    const arcSheet = makeWhiteRgba(240, 240);
+    // Arco laranja acima do dividendo (deve sumir na binarização)
+    for (let y = 12; y < 22; y++) {
+      for (let x = 36; x < 98; x++) {
+        const p = (y * 240 + x) * 4;
+        arcSheet[p] = 255;
+        arcSheet[p + 1] = 128;
+        arcSheet[p + 2] = 30;
+        arcSheet[p + 3] = 255;
+      }
+    }
+    fillRectRgba(arcSheet, 240, 42, 34, 62, 74, 15);
+    const arcPrep = preprocessAndBinarizeWithOpenCv(cv, arcSheet, 240, 240);
+    let orangeInk = 0;
+    for (let y = 12; y < 22; y++) {
+      for (let x = 36; x < 98; x++) {
+        if (arcPrep.cleaned[y * 240 + x]) orangeInk++;
+      }
+    }
+    expect(orangeInk).toBe(0);
+  }, 15_000);
+
+  it('preserva lápis claro, ancora setor esquerdo da folha inteira e evita truncamento no Tesseract (ISS-006/007/008)', async () => {
+    const cv = await getTestOpenCv();
+    const w = 180;
+    const h = 180;
+
+    // 1. Lápis grafite muito claro (traço fino ~6px) sobre papel cinza (ISS-007): não deve ser apagado pelo corte de fundo
+    const pencil = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      const p = i * 4;
+      pencil[p] = 162;
+      pencil[p + 1] = 162;
+      pencil[p + 2] = 162;
+      pencil[p + 3] = 255;
+    }
+    fillRectRgba(pencil, w, 65, 48, 108, 54, 132);
+    fillRectRgba(pencil, w, 102, 48, 108, 122, 132);
+    fillRectRgba(pencil, w, 65, 82, 108, 88, 132);
+    fillRectRgba(pencil, w, 65, 116, 108, 122, 132);
+    const enh = enhanceNotebookPhotoWithOpenCv(cv, pencil, w, h);
+    expect(enh.report.applied).toBe(true);
+    let minPencilLuma = 255;
+    for (let y = 48; y < 122; y++) {
+      for (let x = 65; x < 108; x++) {
+        const v = enh.rgba[(y * w + x) * 4];
+        if (v < minPencilLuma) minPencilLuma = v;
+      }
+    }
+    expect(minPencilLuma).toBeLessThan(225);
+
+    // 2. Folha inteira: ancora leftBandX0 e descarta borda externa esquerda (ISS-008)
+    const rects = ocrSectorRects(
+      {
+        bbox: { x: 0, y: 0, w: 720, h: 960 },
+        splitX: 460,
+        splitY: 240,
+        vLine: { x: 460, y0: 140, y1: 240, len: 100 },
+        hLine: { y: 240, x0: 460, x1: 600, len: 140 }
+      },
+      720,
+      960
+    );
+    expect(rects.dividend?.x0).toBeGreaterThanOrEqual(140);
+    const borderComp: InkComponent = { id: 0, minX: 2, minY: 60, maxX: 14, maxY: 160, w: 13, h: 101, area: 900, pixels: [] };
+    const digitComp: InkComponent = { id: 1, minX: 160, minY: 60, maxX: 210, maxY: 160, w: 51, h: 101, area: 1400, pixels: [] };
+    const kept = filterDigitComponents([borderComp, digitComp], { x0: 0, y0: 20, x1: 350, y1: 220 }, {
+      sectorName: 'dividend',
+      imageWidth: 720
+    });
+    expect(kept.map((c) => c.id)).toEqual([1]);
+
+    // 3. Máscara limpa para Tesseract + proteção contra truncamento "32" -> "3" (ISS-006)
+    const mask = new Uint8Array(120 * 80);
+    for (let y = 20; y < 55; y++) {
+      for (let x = 25; x < 45; x++) mask[y * 120 + x] = 1;
+    }
+    const crop = buildCleanMaskSectorCrop(mask, 120, 80, { x0: 10, y0: 10, x1: 100, y1: 70 });
+    expect(crop).not.toBeNull();
+    expect(crop!.gray.some((v) => v < 64)).toBe(true);
+
+    const twoDigitOnnx = {
+      rect: { x0: 0, y0: 0, x1: 120, y1: 60 },
+      candidateCount: 2,
+      digits: [
+        { digit: 3, confidence: 0.91, bbox: { x: 10, y: 10, w: 20, h: 40 } },
+        { digit: 2, confidence: 0.56, bbox: { x: 35, y: 10, w: 20, h: 40 } }
+      ],
+      text: '32',
+      confidence: 0.56
+    };
+    const truncated = fuseSingleSector(twoDigitOnnx, {
+      text: '3',
+      confidence: 0.78,
+      digits: [twoDigitOnnx.digits[0]]
+    });
+    expect(truncated.upgraded).toBe(false);
+    expect(truncated.sector.text).toBe('32');
   }, 15_000);
 });

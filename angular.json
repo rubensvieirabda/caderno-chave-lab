@@ -21,6 +21,14 @@
             "polyfills": ["zone.js"],
             "tsConfig": "tsconfig.app.json",
             "webWorkerTsConfig": "tsconfig.worker.json",
+            "allowedCommonJsDependencies": [
+              "tesseract.js",
+              "typed-function",
+              "javascript-natural-sort",
+              "tiny-emitter",
+              "escape-latex",
+              "seedrandom"
+            ],
             "assets": [
               {
                 "glob": "**/*",

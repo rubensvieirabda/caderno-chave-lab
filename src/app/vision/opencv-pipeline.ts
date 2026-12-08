@@ -5,6 +5,7 @@ import type {
   OcrReading,
   SectorCalibration
 } from '../domain/models';
+import { isHighlightAnnotationPixel } from './notebook-enhancer';
 import {
   OCR_MODEL_VERSION,
   OPENCV_PREPROCESSING_VERSION,
@@ -150,6 +151,23 @@ export function resizeRgbaWithOpenCv(
   }
 }
 
+function buildInkGrayArray(rgba: Uint8ClampedArray, width: number, height: number): Uint8Array {
+  const total = width * height;
+  const gray = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    const p = i * 4;
+    const r = rgba[p];
+    const g = rgba[p + 1];
+    const b = rgba[p + 2];
+    if (isHighlightAnnotationPixel(r, g, b)) {
+      gray[i] = 255;
+    } else {
+      gray[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    }
+  }
+  return gray;
+}
+
 /**
  * Normaliza iluminação desigual (sombras e papel escuro), binariza preservando
  * traços finos e remove pautas horizontais e ruído isolado usando OpenCV.js.
@@ -162,11 +180,9 @@ export function preprocessAndBinarizeWithOpenCv(
 ): OpenCvPreprocessResult {
   const mats: Array<{ delete?: () => void }> = [];
   try {
-    const srcMat = cv['matFromArray'](height, width, cv['CV_8UC4'], rgba);
-    mats.push(srcMat);
-    const grayMat = new cv['Mat']();
+    const grayBytes = buildInkGrayArray(rgba, width, height);
+    const grayMat = cv['matFromArray'](height, width, cv['CV_8UC1'], grayBytes);
     mats.push(grayMat);
-    cv['cvtColor'](srcMat, grayMat, cv['COLOR_RGBA2GRAY']);
 
     // Binarização híbrida OpenCV:
     // 1) Otsu global na luminância preserva fielmente a espessura natural em cadernos comuns;
@@ -264,11 +280,9 @@ export function preprocessAdaptiveWithOpenCv(
 ): OpenCvPreprocessResult {
   const mats: Array<{ delete?: () => void }> = [];
   try {
-    const srcMat = cv['matFromArray'](height, width, cv['CV_8UC4'], rgba);
-    mats.push(srcMat);
-    const grayMat = new cv['Mat']();
+    const grayBytes = buildInkGrayArray(rgba, width, height);
+    const grayMat = cv['matFromArray'](height, width, cv['CV_8UC1'], grayBytes);
     mats.push(grayMat);
-    cv['cvtColor'](srcMat, grayMat, cv['COLOR_RGBA2GRAY']);
 
     const blurMat = new cv['Mat']();
     mats.push(blurMat);
@@ -339,18 +353,21 @@ function stripNotebookLinesAndSpeckles(
     for (let y = 0; y < height; y++) {
       if (rowCounts[y] < ruledRowThreshold) continue;
       let bandEnd = y;
-      while (bandEnd + 1 < height && rowCounts[bandEnd + 1] >= ruledRowThreshold * 0.85) {
+      while (bandEnd + 1 < height && rowCounts[bandEnd + 1] >= ruledRowThreshold * 0.78) {
         bandEnd++;
       }
-      if (bandEnd - y + 1 <= 4) {
-        for (let yy = y; yy <= bandEnd; yy++) {
-          const off = yy * width;
-          for (let x = 0; x < width; x++) {
-            const above = yy > 0 ? cleaned[(yy - 1) * width + x] : 0;
-            const below = yy + 1 < height ? cleaned[(yy + 1) * width + x] : 0;
-            if (cleaned[off + x] && !above && !below) {
-              cleaned[off + x] = 0;
-              removedLinePixels++;
+      // Suporta pautas horizontais retas de 1 a 6 px (ISS-003), preservando colunas onde um dígito cruza a pauta
+      if (bandEnd - y + 1 <= 6) {
+        for (let x = 0; x < width; x++) {
+          const above = y > 0 ? cleaned[(y - 1) * width + x] : 0;
+          const below = bandEnd + 1 < height ? cleaned[(bandEnd + 1) * width + x] : 0;
+          if (!above && !below) {
+            for (let yy = y; yy <= bandEnd; yy++) {
+              const idx = yy * width + x;
+              if (cleaned[idx]) {
+                cleaned[idx] = 0;
+                removedLinePixels++;
+              }
             }
           }
         }
@@ -358,21 +375,27 @@ function stripNotebookLinesAndSpeckles(
       y = bandEnd;
     }
 
-    // Remoção OpenCV de pautas finas inclinadas (±12°) atravessando a largura da folha
+    // Remoção OpenCV de pautas horizontais/inclinadas (±12°) atravessando de margem a margem da ROI (até 8px — ISS-003)
     const ruled255 = new Uint8Array(cleaned.length);
     for (let i = 0; i < cleaned.length; i++) ruled255[i] = cleaned[i] ? 255 : 0;
     const ruledMat = cv['matFromArray'](height, width, cv['CV_8UC1'], ruled255);
     mats.push(ruledMat);
+    const ruledCloseK = cv['getStructuringElement'](cv['MORPH_RECT'], new cv['Size'](15, 3));
+    mats.push(ruledCloseK);
+    const ruledClosedMat = new cv['Mat']();
+    mats.push(ruledClosedMat);
+    cv['morphologyEx'](ruledMat, ruledClosedMat, cv['MORPH_CLOSE'], ruledCloseK);
+
     const ruledLinesMat = new cv['Mat']();
     mats.push(ruledLinesMat);
     cv['HoughLinesP'](
-      ruledMat,
+      ruledClosedMat,
       ruledLinesMat,
       1,
       Math.PI / 180,
       Math.max(40, Math.round(width * 0.45)),
       Math.max(40, Math.round(width * 0.68)),
-      Math.max(36, Math.round(width * 0.12))
+      Math.max(36, Math.round(width * 0.14))
     );
     const rData = ruledLinesMat['data32S'] as Int32Array;
     for (let li = 0; li < Number(ruledLinesMat['rows']); li++) {
@@ -398,7 +421,7 @@ function stripNotebookLinesAndSpeckles(
       for (let x = startX; x <= endX; x++) {
         const yEst = Math.round(ly0 + (dy * (x - lx0)) / Math.max(1, dx));
         let yHit = -1;
-        for (let oy = 0; oy <= 5; oy++) {
+        for (let oy = 0; oy <= 6; oy++) {
           const candidates = oy === 0 ? [yEst] : [yEst - oy, yEst + oy];
           for (const cy of candidates) {
             if (cy >= 0 && cy < height && cleaned[cy * width + x]) {
@@ -412,13 +435,13 @@ function stripNotebookLinesAndSpeckles(
         hitCols++;
         let top = yHit;
         let bot = yHit;
-        while (top > 0 && cleaned[(top - 1) * width + x] && yHit - top < 6) top--;
-        while (bot + 1 < height && cleaned[(bot + 1) * width + x] && bot - yHit < 6) bot++;
-        if (bot - top + 1 <= 4) {
+        while (top > 0 && cleaned[(top - 1) * width + x] && yHit - top < 8) top--;
+        while (bot + 1 < height && cleaned[(bot + 1) * width + x] && bot - yHit < 8) bot++;
+        if (bot - top + 1 <= 5) {
           colsHits.push({ x, top, bot });
         }
       }
-      if (hitCols < (endX - startX + 1) * 0.72) continue;
+      if (hitCols < (endX - startX + 1) * 0.68) continue;
       for (const hit of colsHits) {
         for (let yy = hit.top; yy <= hit.bot; yy++) {
           cleaned[yy * width + hit.x] = 0;
@@ -835,12 +858,17 @@ function detectChaveCandidates(
       if (v.y0 >= h.y - 8) continue;
 
       const distX = Math.abs(v.x - h.x0);
-      const crosses = v.y0 <= h.y0 + maxCornerDistY && v.y1 >= h.y0 - maxCornerDistY;
+      const maxOverhangBelowH = Math.max(Math.round(maxCornerDistY * 1.5), Math.round(v.len * 0.45));
+      const crosses =
+        v.y0 <= h.y0 + maxCornerDistY &&
+        v.y1 >= h.y0 - maxCornerDistY &&
+        v.y1 <= h.y0 + maxOverhangBelowH;
       const distY = Math.abs(v.y1 - h.y0);
       if (distX > maxCornerDistX && !(v.x >= h.x0 - 8 && v.x <= h.x0 + bw * 0.14 && crosses)) {
         continue;
       }
       if (!crosses && distY > maxCornerDistY) continue;
+      if (v.y1 > h.y0 + maxOverhangBelowH) continue;
 
       // Garante que H se estende majoritariamente para a direita de V (não é barra de subtração à esquerda)
       if (h.x1 - v.x < bw * 0.11) continue;
@@ -1062,13 +1090,17 @@ export function ocrSectorRects(
   const m = Math.max(2, Math.round(Math.min(width, height) * 0.012));
 
   // Quando as hastes V e H existem (foto de página inteira), restringe os bolsões
-  // superiores e do quociente à vizinhança da chave, evitando cabeçalhos/espirais.
+  // à vizinhança da chave, evitando cabeçalhos, tabuadas laterais (ISS-004) e outra conta à esquerda (ISS-008).
   const vLine = sectors.vLine ?? null;
   const hLine = sectors.hLine ?? null;
   const vLen = vLine ? Math.max(36, vLine.len) : 0;
   const topBandY0 = vLine ? Math.max(minY, Math.round(vLine.y0 - vLen * 0.65)) : minY;
+  const leftBandX0 =
+    vLine && hLine
+      ? Math.max(minX, Math.round(splitX - Math.max(vLen * 3.1, hLine.len * 2.0)))
+      : minX;
   const rightBandX1 = hLine
-    ? Math.min(maxX, Math.round(Math.max(hLine.x1 + vLen * 0.6, splitX + hLine.len * 1.25)))
+    ? Math.min(maxX, Math.round(Math.max(hLine.x1 + vLen * 0.35, splitX + hLine.len * 1.15)))
     : maxX;
   const quotientY1 =
     vLine && hLine
@@ -1086,10 +1118,10 @@ export function ocrSectorRects(
   };
 
   return {
-    dividend: make(minX, topBandY0, splitX - m, splitY - m),
+    dividend: make(leftBandX0, topBandY0, splitX - m, splitY - m),
     divisor: make(splitX + m, topBandY0, rightBandX1, splitY - m),
     quotient: make(splitX + m, splitY + m, rightBandX1, quotientY1),
-    cascade: make(minX, splitY + 1, splitX - m, maxY + 1)
+    cascade: make(leftBandX0, splitY + 1, splitX - m, maxY + 1)
   };
 }
 
@@ -1166,13 +1198,15 @@ export function collectInkComponents(
 
 export function filterDigitComponents(
   components: InkComponent[],
-  rect: SectorRect
+  rect: SectorRect,
+  options?: { sectorName?: 'dividend' | 'divisor' | 'quotient' | 'cascade'; imageWidth?: number }
 ): InkComponent[] {
   const rw = rect.x1 - rect.x0;
   const rh = rect.y1 - rect.y0;
   const minDim = Math.min(rw, rh);
   const minArea = Math.max(10, Math.min(60, Math.round(rw * rh * 0.0008)));
   const minH = Math.max(6, Math.min(18, Math.round(minDim * 0.06)));
+  const imageWidth = options?.imageWidth ?? 0;
 
   const isEdgeSliver = (c: InkComponent) => {
     const nearLeft = c.minX <= rect.x0 + 1;
@@ -1181,7 +1215,24 @@ export function filterDigitComponents(
     const nearBottom = c.maxY >= rect.y1 - 2;
     const thinV = c.w <= Math.max(3, Math.round(minDim * 0.06));
     const thinH = c.h <= Math.max(3, Math.round(rw * 0.02));
-    return ((nearLeft || nearRight) && thinV) || ((nearTop || nearBottom) && thinH);
+    // Modo "Folha inteira": descarta sombras/bordas finas coladas nos 2.5% externos esquerdos da folha (ISS-008)
+    const outerLeftPageBorder =
+      imageWidth >= 400 &&
+      rect.x0 <= 4 &&
+      c.minX <= Math.round(imageWidth * 0.025) &&
+      c.w <= Math.round(imageWidth * 0.032);
+    // Linha divisória vertical longa à esquerda do setor (ex.: separador de colunas no caderno — 05.jpg)
+    const verticalDividerLine =
+      (options?.sectorName === 'dividend' || options?.sectorName === 'cascade') &&
+      c.minX <= rect.x0 + Math.round(rw * 0.25) &&
+      c.h >= Math.round(rh * 0.8) &&
+      c.w <= Math.max(8, Math.round(c.h * 0.12));
+    return (
+      ((nearLeft || nearRight) && thinV) ||
+      ((nearTop || nearBottom) && thinH) ||
+      outerLeftPageBorder ||
+      verticalDividerLine
+    );
   };
 
   const base = components.filter(
@@ -1197,7 +1248,25 @@ export function filterDigitComponents(
   const heights = base.map((c) => c.h).sort((a, b) => a - b);
   const upperMedianH = heights[Math.floor(heights.length * 0.6)];
   // Descarta pontos/pingos isolados (< 28% da altura típica) ou sinais '-' horizontais curtos
-  return base.filter((c) => c.h >= Math.max(minH, upperMedianH * 0.28) || c.area >= upperMedianH * 2);
+  let kept = base.filter((c) => c.h >= Math.max(minH, upperMedianH * 0.28) || c.area >= upperMedianH * 2);
+
+  // No dividendo, descarta arcos de agrupamento rasos desenhados acima da linha principal dos dígitos (ISS-004)
+  if (options?.sectorName === 'dividend' && kept.length >= 2) {
+    const tallDigits = kept.filter((c) => c.h >= upperMedianH * 0.65);
+    if (tallDigits.length >= 1) {
+      const mainMinY = Math.min(...tallDigits.map((c) => c.minY));
+      kept = kept.filter(
+        (c) =>
+          !(
+            c.maxY <= mainMinY + upperMedianH * 0.25 &&
+            c.w > c.h * 1.05 &&
+            c.h < upperMedianH * 0.58
+          )
+      );
+    }
+  }
+
+  return kept;
 }
 
 /**
@@ -1429,7 +1498,10 @@ export function extractSectorDigits(
       result[name] = { rect: null, digits: [] };
       continue;
     }
-    const components = filterDigitComponents(collectInkComponents(mask, width, rect), rect);
+    const components = filterDigitComponents(collectInkComponents(mask, width, rect), rect, {
+      sectorName: name,
+      imageWidth: width
+    });
     const groups = groupDigitComponents(components).sort((a, b) => a.minX - b.minX);
     result[name] = {
       rect,
@@ -1526,6 +1598,8 @@ function scoreVisionPass(
     ? names.reduce((sum, n) => sum + ocr.sectors[n].confidence, 0) / names.length
     : 0;
   const cascadeBonus = Math.min(12, ocr.cascadeRows.filter((r) => r.confidence >= 0.65).length * 3);
+  const emptyCascadePenalty = ocr.cascadeRows.length === 0 ? 22 : 0;
+  const implausibleSectorPenalty = (ocr.sectors.divisor?.text.length ?? 0) > 4 ? 18 : 0;
   const inkRatio =
     preprocessed && preprocessed.cleaned.length > 0
       ? preprocessed.binaryInk / preprocessed.cleaned.length
@@ -1539,6 +1613,8 @@ function scoreVisionPass(
     minConf * 28 +
     avgConf * 18 +
     cascadeBonus -
+    emptyCascadePenalty -
+    implausibleSectorPenalty -
     noisePenalty
   );
 }

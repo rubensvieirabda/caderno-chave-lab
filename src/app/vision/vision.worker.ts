@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import * as ort from 'onnxruntime-web';
-import { PIPELINE_VERSION } from '../domain/chave-engine';
+import { OCR_ACCEPT_CONFIDENCE, PIPELINE_VERSION } from '../domain/chave-engine';
 import type { OcrReading } from '../domain/models';
 import { validateImageMagicBytes } from './magic-bytes';
 import { enhanceNotebookPhotoWithOpenCv } from './notebook-enhancer';
@@ -44,8 +44,8 @@ function ensureOcrSession(assetBase: string): Promise<ort.InferenceSession> {
   return ocrSessionPromise;
 }
 
-function post(msg: VisionWorkerResponse): void {
-  self.postMessage(msg);
+function post(msg: VisionWorkerResponse, transfer: Transferable[] = []): void {
+  self.postMessage(msg, transfer);
 }
 
 self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
@@ -272,6 +272,17 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
     const geom = chosenPass.geometry;
     const ocr = chosenPass.ocr;
 
+    const needsMaskForTess =
+      geom.sectors.chaveGeometryDetected &&
+      geom.sectors.inkTotal >= 40 &&
+      ocr.available &&
+      ((['dividend', 'divisor', 'quotient'] as const).some(
+        (name) => !ocr.sectors[name].text || ocr.sectors[name].confidence < OCR_ACCEPT_CONFIDENCE
+      ) ||
+        ocr.cascadeRows.length === 0 ||
+        ocr.cascadeRows.some((row) => row.confidence < OCR_ACCEPT_CONFIDENCE));
+    const cleanedMaskTransfer = needsMaskForTess ? new Uint8Array(geom.cleaned) : null;
+
     post({
       type: 'progress',
       runId,
@@ -290,24 +301,28 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
       log: `[SEC] Zero-retention concluído (${wipedBytesCount} bytes zerados). Inclinação corrigida: ${geom.deskewAngleDeg}°. Artefato pronto.`
     });
 
-    post({
-      type: 'done',
-      runId,
-      payload: {
-        polylines: geom.polylines,
-        width,
-        height,
-        sectors: geom.sectors,
-        ocr,
-        wipedBytesCount,
-        otsuThreshold: prep.threshold,
-        rawVertices: geom.rawVertices,
-        rdpVertices: geom.rdpVertices,
-        pipelineVersion: PIPELINE_VERSION,
-        opencvVersion: OPENCV_BUILD_VERSION,
-        enhancement: enhanced.report
-      }
-    });
+    post(
+      {
+        type: 'done',
+        runId,
+        payload: {
+          polylines: geom.polylines,
+          width,
+          height,
+          sectors: geom.sectors,
+          ocr,
+          wipedBytesCount,
+          otsuThreshold: prep.threshold,
+          rawVertices: geom.rawVertices,
+          rdpVertices: geom.rdpVertices,
+          pipelineVersion: PIPELINE_VERSION,
+          opencvVersion: OPENCV_BUILD_VERSION,
+          enhancement: enhanced.report,
+          ...(cleanedMaskTransfer ? { cleanedMaskBuffer: cleanedMaskTransfer.buffer } : {})
+        }
+      },
+      cleanedMaskTransfer ? [cleanedMaskTransfer.buffer] : []
+    );
   } catch (err) {
     const wipedBytesCount = wipeBuffers();
     const errorMessage = err instanceof Error ? err.message : 'Erro desconhecido no pipeline OpenCV/OCR.';

@@ -14,6 +14,14 @@ export interface NotebookEnhancementOutput {
   report: NotebookEnhancementReport;
 }
 
+export function isHighlightAnnotationPixel(r: number, g: number, b: number): boolean {
+  // Suprime marcas pedagógicas de destaque coloridas (ex.: arco laranja ou vermelho vivo sobre o dividendo)
+  // preservando integralmente tinta preta, grafite e caneta azul BIC.
+  if (r >= 175 && b <= 95 && r - b >= 85) return true;
+  if (r >= 185 && g <= 90 && b <= 90 && r - g >= 95) return true;
+  return false;
+}
+
 function isPastelRuledLinePixel(r: number, g: number, b: number, luma: number): boolean {
   // Preserva integralmente tinta escura ou média (caneta azul BIC, preta ou grafite leve).
   // Somente pautas/margens muito claras e pastéis (luma >= 192) são atenuadas por cor.
@@ -158,7 +166,10 @@ export function enhanceNotebookPhotoWithOpenCv(
     const g = rgba[p + 1];
     const b = rgba[p + 2];
     const luma = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-    if (isPastelRuledLinePixel(r, g, b, luma)) {
+    if (isHighlightAnnotationPixel(r, g, b)) {
+      gray[i] = 255;
+      pastelSuppressed++;
+    } else if (isPastelRuledLinePixel(r, g, b, luma)) {
       // Usa o canal mais claro + pequeno ganho para aproximar a pauta pastel da cor do papel
       gray[i] = Math.min(255, Math.max(r, g, b) + 12);
       pastelSuppressed++;
@@ -218,15 +229,34 @@ export function enhanceNotebookPhotoWithOpenCv(
     const softData = softMat['data'] as Uint8Array;
     const outRgba = new Uint8ClampedArray(total * 4);
 
+    // Adapta o corte de limpeza de fundo (bleed-through) ao contraste real dos traços (ISS-007):
+    // - Tinta escura / caneta (p01 <= 115): mantém corte 210 para eliminar verso da folha (001.jpeg).
+    // - Lápis grafite muito claro (p01 > 115): eleva o piso suavemente até 242 preservando traços tênues (08.jpg).
+    const workHist = new Int32Array(256);
+    for (let i = 0; i < total; i++) workHist[workData[i]]++;
+    const p01Target = Math.max(1, Math.floor(total * 0.01));
+    let acc01 = 0;
+    let p01 = 80;
+    for (let v = 0; v < 256; v++) {
+      acc01 += workHist[v];
+      if (acc01 >= p01Target) {
+        p01 = v;
+        break;
+      }
+    }
+    const whiteFloor = p01 <= 115 ? 210 : Math.min(242, Math.round(210 + (p01 - 115) * 0.65));
+    const rampStart = whiteFloor - 26;
+    const rampSpan = Math.max(1, whiteFloor - rampStart);
+
     for (let i = 0; i < total; i++) {
       let v = Math.round(workData[i] * 1.15 - softData[i] * 0.15);
       if (v < 0) v = 0;
       if (v > 255) v = 255;
       // Supressão suave de marca d'água / tinta vazada do verso da folha (bleed-through)
-      if (v >= 210) {
+      if (v >= whiteFloor) {
         v = 255;
-      } else if (v > 184) {
-        v = Math.round(184 + ((v - 184) * 71) / 26);
+      } else if (v > rampStart) {
+        v = Math.round(rampStart + ((v - rampStart) * (255 - rampStart)) / rampSpan);
       }
       const p = i * 4;
       outRgba[p] = v;
@@ -294,7 +324,10 @@ export function enhanceNotebookRgbaFast(
     const g = rgba[p + 1];
     const b = rgba[p + 2];
     const luma = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-    if (isPastelRuledLinePixel(r, g, b, luma)) {
+    if (isHighlightAnnotationPixel(r, g, b)) {
+      gray[i] = 255;
+      pastelSuppressed++;
+    } else if (isPastelRuledLinePixel(r, g, b, luma)) {
       gray[i] = Math.min(255, Math.max(r, g, b) + 12);
       pastelSuppressed++;
     } else {

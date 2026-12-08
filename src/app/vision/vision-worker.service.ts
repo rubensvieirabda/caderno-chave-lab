@@ -110,24 +110,34 @@ export class VisionWorkerService {
             pipelineVersion: msg.payload.pipelineVersion,
             enhancement: msg.payload.enhancement
           };
+          const cleanedMask = msg.payload.cleanedMaskBuffer
+            ? new Uint8Array(msg.payload.cleanedMaskBuffer)
+            : null;
           const useEnhancedForTess =
             needsTesseractRefinement(baseArtifact) && baseArtifact.enhancement?.applied === true;
           const tessRgba = useEnhancedForTess
             ? enhanceNotebookRgbaFast(input.rgba, input.width, input.height).rgba
             : input.rgba;
           void this.tesseractOcr
-            .enhanceArtifact(baseArtifact, tessRgba, assetBase, (logLine) => {
-              this.state.update((s) => ({
-                ...s,
-                percent: Math.max(s.percent, 92),
-                stage: 'OCR',
-                logs: [...s.logs, logLine]
-              }));
-            })
+            .enhanceArtifact(
+              baseArtifact,
+              tessRgba,
+              assetBase,
+              (logLine) => {
+                this.state.update((s) => ({
+                  ...s,
+                  percent: Math.max(s.percent, 92),
+                  stage: 'OCR',
+                  logs: [...s.logs, logLine]
+                }));
+              },
+              cleanedMask
+            )
             .finally(() => {
               if (useEnhancedForTess && tessRgba !== input.rgba) {
                 tessRgba.fill(0);
               }
+              cleanedMask?.fill(0);
             })
             .then((finalArtifact) => {
               if (this.activeRunId !== runId) {

@@ -76,3 +76,27 @@ Os 9 casos que permaneceram `LEITURA_INCONCLUSIVA` se concentram em **apenas 4 c
    - Avaliar modelo OCR de linha/dígitos manuscritos multi-caractere (ex.: PaddleOCR ONNX leve de reconhecimento) para `1` serifado, `3` reto e `-9`.
 4. **Prioridade 4 — Borda esquerda na folha inteira + higiene de build (`ISS-008`, `ISS-009`):**
    - Ancorar `dividend.x0` à esquerda de `vLine` evitando dígito fantasma `"1"` em `Folha inteira`, e configurar `allowedCommonJsDependencies` no `angular.json`.
+
+---
+
+## 5. Rodada 2 — Pós-Resolução das Issues Prioritárias (`2026-12-08-vision-v8`)
+
+Após a execução da rodada de correções para `ISS-001`..`ISS-009` (`detectInkBlocks` com segmentação relativa do papel + gradiente horizontal + merge iterativo da cascata; `whiteFloor` adaptativo para lápis claro; neutralização de arco laranja; âncora esquerda em `ocrSectorRects`; `TesseractOcrService` alimentado com `geom.cleaned` + refinamento linha a linha da cascata + proteção contra truncamento; paridade CLI no `calibration-runner.mjs`; `allowedCommonJsDependencies` em `angular.json`), o lote completo das **14 imagens reais + controle `002.jpeg` (Folha inteira)** foi reexecutado em Node e no Chromium real (`dist/github-pages/`):
+
+### Evolução Comparativa (Antes × Depois)
+
+| Métrica | Rodada 1 (`f18860a`) Node / App | Rodada 2 (`vision-v8`) Node / App | Evolução |
+| --- | --- | --- | --- |
+| **Aprovadas automaticamente (`CHAVE_COMPLETA`, `S=1.000`)** | `3 / 14` (Node) · `5 / 14` (App) | **`7 / 14` (Node) · `7 / 14` (App)** (`02`, `03`, `09`, `10`, `11`, `12`, `14`) | **+4 no Node / +2 no App** |
+| **Paridade de veredito Node CLI × App Chromium** | `11 / 14` | **`14 / 14` (100%)** | **Resolvida (`ISS-005`)** |
+| **Controle `002.jpeg` em *Folha inteira*** | `ERRO_NO_ALGORITMO` (`184÷2`) | **`CHAVE_COMPLETA` (`S=1.000`)** | **Resolvida (`ISS-008`)** |
+| **Falsos positivos (`CHAVE_COMPLETA` indevida)** | `0 / 14` | **`0 / 14`** | **Mantido em zero** |
+| **Vitest + Legado + Playwright E2E** | `26` + `37` + `4` | **`28` + `37` + `4` (100% PASS)** | **+2 suítes de regressão** |
+| **Warnings CommonJS no `ng build`** | `6` avisos | **`0` avisos** | **Resolvida (`ISS-009`)** |
+
+### Destaques por Imagem na Rodada 2
+- **`02` (`328÷4=82`, lápis claro):** promovida de `LEITURA_INCONCLUSIVA` → **`CHAVE_COMPLETA` (`S=1.000`)** em Node e App (cascata completa capturada; Tesseract resgatou `4 (93%)` e linha `32 (88%)`).
+- **`14` (`96÷3=32`, bloco escuro com dobra no topo + tabuada):** promovida de `Bloco #1 (770×184)` na dobra → **`CHAVE_COMPLETA` (`S=1.000`)** direto no ONNX em Node e App, isolando completamente dobra superior e tabuada lateral.
+- **`03` e `11`:** agora **`CHAVE_COMPLETA` (`S=1.000`)** em ambos Node CLI e App Web.
+- **`04`, `06`, `08`, `13`:** avançaram fortemente em ROI/geometria (`04`: `472×344`, `L-lines`, `9903 px` de pautas removidas, divisor `5 (99%)`; `06`: borracha/tecido/dedo eliminados, `328×296`, `L-lines`; `08`: cascata completa `9/06/6/0` e divisor recuperado; `13`: cascata completa e `-9` corrigido pelo Tesseract para `9 (89%)`), permanecendo retidas com segurança em `LEITURA_INCONCLUSIVA` devido às limitações conhecidas do classificador MNIST 28×28 em caligrafia estilizada (`ISS-006`).
+- **`01` (`75÷4=19`, erro proposital):** mantém `Provisório: ERRO_NO_ALGORITMO (Passo 1)` com `45` da 3ª linha elevado para `98%` e Tesseract já detectando `"19"` na máscara limpa (baixa confiança `39%`).

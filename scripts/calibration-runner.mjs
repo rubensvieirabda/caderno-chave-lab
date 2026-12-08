@@ -10,16 +10,18 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import jpeg from 'jpeg-js';
-import { decodePng } from './png-decoder.mjs';
+import { decodePng, encodeGrayPng } from './png-decoder.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_IMAGE = path.join(ROOT, 'prints-calibragem', '001.jpeg');
 const OCR_MODEL_PATH = path.join(ROOT, 'public', 'models', 'mnist-digits.onnx');
+const TESS_DATA_DIR = path.join(ROOT, 'public', 'vendor', 'tesseract');
 
 let sharedModulesPromise = null;
 let openCvPromise = null;
 let ortNodePromise = null;
 let ocrSessionNode = null;
+let nodeTessWorkerPromise = null;
 
 export async function loadSharedPipeline() {
   if (!sharedModulesPromise) {
@@ -38,6 +40,7 @@ export async function loadSharedPipeline() {
             export * from './src/app/vision/notebook-enhancer.ts';
             export * from './src/app/vision/opencv-runtime.ts';
             export * from './src/app/vision/opencv-pipeline.ts';
+            export * from './src/app/vision/tesseract-fusion.ts';
             export * from './src/app/domain/chave-engine.ts';
             export * from './src/app/domain/cascade-parser.ts';
             export * from './src/app/domain/audit-policy.ts';
@@ -136,11 +139,279 @@ function decodeImageBuffer(rawBytes, shared) {
   };
 }
 
+export async function terminateTesseractWorker() {
+  if (!nodeTessWorkerPromise) return;
+  const p = nodeTessWorkerPromise;
+  nodeTessWorkerPromise = null;
+  try {
+    const worker = await p;
+    await worker.terminate();
+  } catch {
+    // ignore
+  }
+}
+
+async function getNodeTesseractWorker() {
+  if (!nodeTessWorkerPromise) {
+    nodeTessWorkerPromise = (async () => {
+      const { createWorker, OEM, PSM } = await import('tesseract.js');
+      const worker = await createWorker('eng', OEM.LSTM_ONLY, {
+        langPath: TESS_DATA_DIR,
+        gzip: true,
+        cacheMethod: 'none'
+      });
+      await worker.setParameters({
+        tessedit_char_whitelist: '0123456789',
+        tessedit_pageseg_mode: PSM.SINGLE_LINE,
+        user_defined_dpi: '180'
+      });
+      return worker;
+    })().catch((err) => {
+      nodeTessWorkerPromise = null;
+      throw err;
+    });
+  }
+  return nodeTessWorkerPromise;
+}
+
+function isBetterNodeHit(candidate, current, expectedDigits) {
+  if (!current) return true;
+  if (expectedDigits >= 2) {
+    const candMatches = candidate.text.length >= expectedDigits;
+    const curMatches = current.text.length >= expectedDigits;
+    if (candMatches && !curMatches && candidate.confidence >= 0.55) return true;
+    if (!candMatches && curMatches && current.confidence >= 0.55) return false;
+  }
+  return candidate.confidence > current.confidence;
+}
+
+async function recognizeNodeGrayCrop(worker, crop, rect, shared, expectedDigits = 1) {
+  const { PSM } = await import('tesseract.js');
+  const pngBuf = encodeGrayPng(crop.gray, crop.width, crop.height);
+  let best = null;
+  for (const psm of [PSM.SINGLE_LINE, PSM.SINGLE_WORD, PSM.SPARSE_TEXT]) {
+    await worker.setParameters({
+      tessedit_char_whitelist: '0123456789',
+      tessedit_pageseg_mode: psm
+    });
+    const res = await worker.recognize(pngBuf, undefined, { text: true, blocks: true });
+    const rawDigits = (res.data.text || '').replace(/\D+/g, '');
+    if (!rawDigits) continue;
+    const conf = Number(Math.max(0, Math.min(0.99, (res.data.confidence || 0) / 100)).toFixed(4));
+    const candidate = {
+      text: rawDigits,
+      confidence: conf,
+      digits: shared.makeFallbackDigitBoxes(rawDigits, conf, rect)
+    };
+    if (isBetterNodeHit(candidate, best, expectedDigits)) {
+      best = candidate;
+    }
+    if (conf >= 0.82 && (expectedDigits <= 1 || rawDigits.length >= expectedDigits)) break;
+  }
+  return best;
+}
+
+async function recognizeNodeCascadeBlock(worker, roiRgba, cleanedMask, w, h, rect, hints, shared) {
+  const { PSM } = await import('tesseract.js');
+  const crop =
+    (cleanedMask ? shared.buildCleanMaskSectorCrop(cleanedMask, w, h, rect, hints, 28) : null) ??
+    shared.buildRgbaHighContrastSectorCrop(roiRgba, w, h, rect, hints, 28);
+  if (!crop) return [];
+  const pngBuf = encodeGrayPng(crop.gray, crop.width, crop.height);
+  await worker.setParameters({
+    tessedit_char_whitelist: '0123456789',
+    tessedit_pageseg_mode: PSM.SINGLE_BLOCK
+  });
+  const res = await worker.recognize(pngBuf, undefined, { text: true, blocks: true });
+  const rows = [];
+  for (const blk of res.data.blocks ?? []) {
+    for (const para of blk.paragraphs ?? []) {
+      for (const line of para.lines ?? []) {
+        const clean = (line.text || '').replace(/\D+/g, '');
+        if (!clean) continue;
+        const lineConf = Number(
+          Math.max(0, Math.min(0.99, (line.confidence || res.data.confidence || 0) / 100)).toFixed(4)
+        );
+        const lineRect = {
+          x0: Math.round(crop.rx0 + Math.max(0, line.bbox.x0 - crop.pad) / crop.scale),
+          y0: Math.round(crop.ry0 + Math.max(0, line.bbox.y0 - crop.pad) / crop.scale),
+          x1: Math.round(crop.rx0 + Math.max(1, line.bbox.x1 - crop.pad) / crop.scale),
+          y1: Math.round(crop.ry0 + Math.max(1, line.bbox.y1 - crop.pad) / crop.scale)
+        };
+        rows.push({
+          text: clean,
+          confidence: lineConf,
+          digits: shared.makeFallbackDigitBoxes(clean, lineConf, lineRect)
+        });
+      }
+    }
+  }
+  return rows;
+}
+
+async function enhanceOcrWithNodeTesseract(artifact, roiRgba, cleanedMask, shared) {
+  if (!shared.needsTesseractRefinement(artifact)) return artifact.ocr;
+  if (!fs.existsSync(path.join(TESS_DATA_DIR, 'eng.traineddata.gz'))) return artifact.ocr;
+
+  const worker = await getNodeTesseractWorker();
+  const nextSectors = {
+    dividend: { ...artifact.ocr.sectors.dividend },
+    divisor: { ...artifact.ocr.sectors.divisor },
+    quotient: { ...artifact.ocr.sectors.quotient },
+    cascade: { ...artifact.ocr.sectors.cascade }
+  };
+  let upgradedAny = false;
+
+  const runLine = async (rect, hints) => {
+    const expectedDigits = hints?.length || 1;
+    let best = null;
+    if (cleanedMask) {
+      const cleanCrop = shared.buildCleanMaskSectorCrop(
+        cleanedMask,
+        artifact.width,
+        artifact.height,
+        rect,
+        hints,
+        28
+      );
+      if (cleanCrop) {
+        best = await recognizeNodeGrayCrop(worker, cleanCrop, rect, shared, expectedDigits);
+        if (best && best.confidence >= 0.82 && (expectedDigits <= 1 || best.text.length >= expectedDigits)) {
+          return best;
+        }
+      }
+    }
+    const rgbaCrop = shared.buildRgbaHighContrastSectorCrop(
+      roiRgba,
+      artifact.width,
+      artifact.height,
+      rect,
+      hints,
+      28
+    );
+    if (rgbaCrop) {
+      const rgbaHit = await recognizeNodeGrayCrop(worker, rgbaCrop, rect, shared, expectedDigits);
+      if (rgbaHit && isBetterNodeHit(rgbaHit, best, expectedDigits)) best = rgbaHit;
+    }
+    return best;
+  };
+
+  for (const name of ['dividend', 'divisor', 'quotient']) {
+    const current = nextSectors[name];
+    if (!current?.rect) continue;
+    if (current.text && current.confidence >= shared.OCR_ACCEPT_CONFIDENCE) continue;
+    const hit = await runLine(current.rect, current.digits);
+    const fused = shared.fuseSingleSector(current, hit);
+    if (fused.upgraded) {
+      nextSectors[name] = fused.sector;
+      upgradedAny = true;
+    }
+  }
+
+  let nextCascadeRows = (artifact.ocr.cascadeRows || []).slice();
+  const cascadeRect = nextSectors.cascade?.rect;
+  const cascadeNeedsWork =
+    nextCascadeRows.length === 0 ||
+    nextCascadeRows.some((r) => r.confidence < shared.OCR_ACCEPT_CONFIDENCE) ||
+    nextCascadeRows.length >= 5;
+
+  if (cascadeRect && cascadeNeedsWork) {
+    if (nextCascadeRows.length > 0) {
+      for (let idx = 0; idx < nextCascadeRows.length; idx++) {
+        const row = nextCascadeRows[idx];
+        if (row.confidence >= shared.OCR_ACCEPT_CONFIDENCE || !row.digits?.length) continue;
+        let x0 = Infinity;
+        let y0 = Infinity;
+        let x1 = -Infinity;
+        let y1 = -Infinity;
+        for (const d of row.digits) {
+          x0 = Math.min(x0, d.bbox.x);
+          y0 = Math.min(y0, d.bbox.y);
+          x1 = Math.max(x1, d.bbox.x + d.bbox.w);
+          y1 = Math.max(y1, d.bbox.y + d.bbox.h);
+        }
+        const rowRect = {
+          x0: Math.max(cascadeRect.x0, x0 - 8),
+          y0: Math.max(cascadeRect.y0, y0 - 8),
+          x1: Math.min(cascadeRect.x1, x1 + 8),
+          y1: Math.min(cascadeRect.y1, y1 + 8)
+        };
+        const hit = await runLine(rowRect, row.digits);
+        const fused = shared.fuseSingleSector(
+          {
+            rect: rowRect,
+            candidateCount: row.digits.length,
+            digits: row.digits,
+            text: row.text,
+            confidence: row.confidence
+          },
+          hit
+        );
+        if (fused.upgraded) {
+          nextCascadeRows[idx] = {
+            text: fused.sector.text,
+            confidence: fused.sector.confidence,
+            digits: fused.sector.digits
+          };
+          upgradedAny = true;
+        }
+      }
+    }
+
+    const stillNeedsBlock =
+      nextCascadeRows.length === 0 ||
+      nextCascadeRows.some((r) => r.confidence < shared.OCR_ACCEPT_CONFIDENCE) ||
+      nextCascadeRows.length >= 5;
+    if (stillNeedsBlock) {
+      const tessRows = await recognizeNodeCascadeBlock(
+        worker,
+        roiRgba,
+        cleanedMask,
+        artifact.width,
+        artifact.height,
+        cascadeRect,
+        nextSectors.cascade.digits,
+        shared
+      );
+      if (tessRows.length > 0) {
+        if (nextCascadeRows.length === 0) {
+          nextCascadeRows = tessRows;
+          upgradedAny = true;
+        } else {
+          const tessAvg =
+            tessRows.reduce((acc, r) => acc + r.confidence, 0) / Math.max(1, tessRows.length);
+          const onnxAvg =
+            nextCascadeRows.reduce((acc, r) => acc + r.confidence, 0) /
+            Math.max(1, nextCascadeRows.length);
+          const fragmentedResolved =
+            nextCascadeRows.length >= 5 &&
+            tessRows.length >= 2 &&
+            tessRows.length < nextCascadeRows.length &&
+            tessAvg >= 0.85;
+          if ((tessRows.length >= 2 && tessAvg > onnxAvg + 0.05 && tessAvg >= 0.65) || fragmentedResolved) {
+            nextCascadeRows = tessRows;
+            upgradedAny = true;
+          }
+        }
+      }
+    }
+  }
+
+  if (!upgradedAny) return artifact.ocr;
+  return {
+    ...artifact.ocr,
+    model: 'mnist-digits.onnx + tesseract.js-7',
+    sectors: nextSectors,
+    cascadeRows: nextCascadeRows
+  };
+}
+
 export async function runCalibration({
   imagePath = DEFAULT_IMAGE,
   maxDim = 960,
   silent = false,
   runOcr = true,
+  useTesseract = false,
   question = null
 } = {}) {
   if (!fs.existsSync(imagePath)) {
@@ -221,7 +492,28 @@ export async function runCalibration({
   const prep = chosen.preprocessed;
   const geom = chosen.geometry;
   const sectors = geom.sectors;
-  const ocr = chosen.ocr;
+  let ocr = chosen.ocr;
+
+  if (runOcr && useTesseract && ocr.available) {
+    const baseArtifact = {
+      roiLabel: selectedBlock.label,
+      width: rw,
+      height: rh,
+      polylines: geom.polylines,
+      sectors,
+      ocr,
+      wipedBytesCount: 0,
+      otsuThreshold: prep.threshold,
+      rawVertices: geom.rawVertices,
+      rdpVertices: geom.rdpVertices,
+      pipelineVersion: shared.PIPELINE_VERSION,
+      enhancement: enhanced.report
+    };
+    const tessRgba = enhanced.report.applied
+      ? shared.enhanceNotebookRgbaFast(roiRgba, rw, rh).rgba
+      : roiRgba;
+    ocr = await enhanceOcrWithNodeTesseract(baseArtifact, tessRgba, geom.cleaned, shared);
+  }
 
   let audit = null;
   let diagnostic = null;
@@ -319,14 +611,17 @@ export async function runCalibration({
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const arg = process.argv.find((a) => !a.startsWith('-') && a !== process.argv[0] && a !== process.argv[1]);
+  const noTess = process.argv.includes('--no-tesseract');
   const imagePath = arg ? path.resolve(ROOT, arg) : DEFAULT_IMAGE;
-  runCalibration({ imagePath })
-    .then((report) => {
+  runCalibration({ imagePath, useTesseract: !noTess })
+    .then(async (report) => {
+      await terminateTesseractWorker();
       if (!report) process.exit(0);
       const failed = Object.values(report.checks).filter((ok) => !ok);
       process.exit(failed.length === 0 ? 0 : 1);
     })
-    .catch((err) => {
+    .catch(async (err) => {
+      await terminateTesseractWorker();
       console.error('[calibration] erro:', err);
       process.exit(1);
     });

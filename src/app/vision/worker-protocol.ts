@@ -33,6 +33,8 @@ export interface VisionWorkerDonePayload {
   pipelineVersion: string;
   opencvVersion: string;
   enhancement?: NotebookEnhancementReport;
+  /** Máscara binária deskewed e sem pautas (0/1), enviada apenas quando o conjunto Tesseract.js precisa refinar setores incertos e zerada logo após o OCR. */
+  cleanedMaskBuffer?: ArrayBuffer;
 }
 
 export type VisionWorkerResponse =
