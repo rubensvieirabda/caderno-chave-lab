@@ -141,6 +141,33 @@ import { getStatusMeta } from '../../ui/status-meta';
                     <strong>Cascata:</strong> [{{ cascadeSummary(art) }}]
                   </p>
                 </div>
+
+                @if (provisionalDiagnostic(); as pDiag) {
+                  <div
+                    class="mt-2 p-2.5 rounded border border-amber-500/40 bg-amber-500/5 space-y-1 text-xs"
+                    data-testid="provisional-diagnostic-card"
+                  >
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span hlmBadge [variant]="statusMeta(pDiag.status).badgeVariant">
+                          Provisório: {{ pDiag.status }}
+                        </span>
+                        <span class="font-bold">{{ pDiag.title }}</span>
+                      </div>
+                      @if (pDiag.structuralSimilarity !== undefined) {
+                        <span class="text-[11px] font-semibold text-[var(--ink-muted)]">
+                          Similaridade: {{ Math.round(pDiag.structuralSimilarity * 100) }}%
+                        </span>
+                      }
+                    </div>
+                    @if (provisionalExtracted(); as pExt) {
+                      <p class="font-mono text-[11px]">
+                        {{ pExt.dividend || '?' }} ÷ {{ pExt.divisor || '?' }} → quociente {{ pExt.quotient || '?' }}, resto {{ pExt.finalRemainder || '?' }}
+                      </p>
+                    }
+                    <p class="text-[11px] text-[var(--ink-muted)] leading-relaxed">{{ pDiag.guidance }}</p>
+                  </div>
+                }
               } @else {
                 <p class="text-xs text-[var(--ink-muted)]">
                   Volte para a captura para ajustar o recorte ROI, melhorar a iluminação da foto ou tentar novamente o processamento.
@@ -150,9 +177,22 @@ import { getStatusMeta } from '../../ui/status-meta';
           }
         </div>
 
-        @if (diag.stepDiffs.length > 0) {
+        @if (handwritingPlan().length > 0 && diag.status === 'LEITURA_INCONCLUSIVA') {
+          <div hlmCard padding="sm" class="space-y-2" data-testid="handwriting-plan">
+            <h4 class="text-xs font-bold">Plano prático para melhorar a escrita e a leitura</h4>
+            <ul class="list-disc pl-4 space-y-1 text-xs text-[var(--ink-muted)]">
+              @for (tip of handwritingPlan(); track $index) {
+                <li>{{ tip }}</li>
+              }
+            </ul>
+          </div>
+        }
+
+        @if (effectiveDiffs(diag).length > 0) {
           <div hlmCard padding="sm" class="space-y-2">
-            <h4 class="text-xs font-bold">Comparação passo a passo na cascata</h4>
+            <h4 class="text-xs font-bold">
+              {{ diag.stepDiffs.length > 0 ? 'Comparação passo a passo na cascata' : 'Comparação provisória passo a passo na cascata (baixa confiança)' }}
+            </h4>
             <div class="overflow-x-auto">
               <table class="w-full text-left text-xs border-collapse">
                 <thead>
@@ -165,7 +205,7 @@ import { getStatusMeta } from '../../ui/status-meta';
                   </tr>
                 </thead>
                 <tbody>
-                  @for (diff of diag.stepDiffs; track diff.stepIndex) {
+                  @for (diff of effectiveDiffs(diag); track diff.stepIndex) {
                     <tr class="border-b border-[var(--border-tech)]/50">
                       <td class="py-1.5 pr-3 font-bold">#{{ diff.stepIndex }}</td>
                       <td class="py-1.5 pr-3">
@@ -233,6 +273,9 @@ export class DiagnosticPanelComponent {
   readonly diagnostic = input<DiagnosticResult | null>(null);
   readonly tree = input<ExpectedChaveTree | null>(null);
   readonly extracted = input<ExtractedChaveAttempt | null>(null);
+  readonly provisionalExtracted = input<ExtractedChaveAttempt | null>(null);
+  readonly provisionalDiagnostic = input<DiagnosticResult | null>(null);
+  readonly handwritingPlan = input<string[]>([]);
   readonly artifact = input<VectorArtifact | null>(null);
   readonly saveOutcome = input<RecordAttemptOutcome | null>(null);
   readonly nextQuestionId = input<string | null>(null);
@@ -240,6 +283,10 @@ export class DiagnosticPanelComponent {
   readonly retryCapture = output<void>();
   readonly retryWorker = output<void>();
   readonly inspectCalibration = output<void>();
+
+  effectiveDiffs(diag: DiagnosticResult) {
+    return diag.stepDiffs.length > 0 ? diag.stepDiffs : (this.provisionalDiagnostic()?.stepDiffs ?? []);
+  }
 
   cascadeSummary(art: VectorArtifact): string {
     if (!art.ocr.cascadeRows.length) return 'vazia';

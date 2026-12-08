@@ -223,6 +223,9 @@ export type AuditDecision =
       kind: 'INCONCLUSIVE' | 'UNSUPPORTED_STRUCTURE' | 'TECHNICAL_FAILURE';
       diagnostic: DiagnosticResult;
       uncertainFields: string[];
+      provisionalExtracted?: ExtractedChaveAttempt;
+      provisionalDiagnostic?: DiagnosticResult;
+      handwritingPlan?: string[];
     };
 
 export interface AttemptRecord {

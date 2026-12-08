@@ -14,6 +14,7 @@ import {
   calibrateChaveWithOpenCv,
   extractSectorDigits,
   groupDigitComponents,
+  preprocessAdaptiveWithOpenCv,
   preprocessAndBinarizeWithOpenCv,
   resizeRgbaWithOpenCv,
   type InkComponent
@@ -308,5 +309,81 @@ describe('Pipeline OpenCV.js e Segmentação (Etapa 3)', () => {
         'ERRO_NO_ALGORITMO'
       );
     }
+
+    // 5. Leitura com baixa confianca (<0.78): mantem especificidade INCONCLUSIVE, mas entrega diagnostico provisorio + plano de escrita
+    const lowConfArtifact = makeArtifact({
+      ocr: {
+        available: true,
+        model: 'mnist-digits.onnx',
+        modelVersion: 'mnist-mlp-v1',
+        preprocessingVersion: 'otsu-mild-smooth-v2',
+        sectors: {
+          dividend: sectorReading('84', 0.64),
+          divisor: sectorReading('2', 0.99),
+          quotient: sectorReading('42', 0.71),
+          cascade: sectorReading('80440', 0.92)
+        },
+        cascadeRows: [
+          { text: '8', confidence: 0.92, digits: [dummyDigit(8, 0.92)] },
+          { text: '04', confidence: 0.94, digits: [dummyDigit(0, 0.94), dummyDigit(4, 0.94)] },
+          { text: '4', confidence: 0.95, digits: [dummyDigit(4, 0.95)] },
+          { text: '0', confidence: 0.98, digits: [dummyDigit(0, 0.98)] }
+        ]
+      }
+    });
+    const provisionalDecision = decideAudit(lowConfArtifact, q1);
+    expect(provisionalDecision.kind).toBe('INCONCLUSIVE');
+    if (provisionalDecision.kind === 'INCONCLUSIVE') {
+      expect(provisionalDecision.diagnostic.status).toBe('LEITURA_INCONCLUSIVA');
+      expect(provisionalDecision.provisionalDiagnostic?.status).toBe('CHAVE_COMPLETA');
+      expect(provisionalDecision.provisionalExtracted?.quotient).toBe('42');
+      expect(provisionalDecision.handwritingPlan?.length ?? 0).toBeGreaterThan(0);
+    }
   });
+
+  it('recupera chave sob sombra forte com preprocessAdaptiveWithOpenCv e preserva folha vazia', async () => {
+    const cv = await getTestOpenCv();
+    const w = 240;
+    const h = 240;
+
+    // 1. Sombra brusca horizontal + tinta visivel localmente nos dois lados
+    const shadowed = makeWhiteRgba(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const bg = x >= 110 ? 115 : 242;
+        const p = (y * w + x) * 4;
+        shadowed[p] = bg;
+        shadowed[p + 1] = bg;
+        shadowed[p + 2] = bg;
+        shadowed[p + 3] = 255;
+      }
+    }
+    fillRectRgba(shadowed, w, 118, 25, 122, 85, 25);
+    fillRectRgba(shadowed, w, 118, 82, 210, 86, 25);
+    fillRectRgba(shadowed, w, 45, 32, 85, 72, 25);
+    fillRectRgba(shadowed, w, 145, 32, 175, 72, 25);
+    fillRectRgba(shadowed, w, 145, 100, 175, 142, 25);
+    fillRectRgba(shadowed, w, 45, 125, 85, 170, 25);
+
+    const prep = preprocessAdaptiveWithOpenCv(cv, shadowed, w, h);
+    const geom = calibrateChaveWithOpenCv(cv, prep.cleaned, w, h);
+    expect(geom.sectors.chaveGeometryDetected).toBe(true);
+    expect(geom.sectors.method).toBe('L-lines');
+
+    // 2. Folha vazia com leve variacao de papel nao pode gerar falso positivo de chave
+    const noisyBlank = makeWhiteRgba(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const shade = 232 + ((x * 7 + y * 11) % 8);
+        const p = (y * w + x) * 4;
+        noisyBlank[p] = shade;
+        noisyBlank[p + 1] = shade;
+        noisyBlank[p + 2] = shade;
+        noisyBlank[p + 3] = 255;
+      }
+    }
+    const blankPrep = preprocessAdaptiveWithOpenCv(cv, noisyBlank, w, h);
+    const blankGeom = calibrateChaveWithOpenCv(cv, blankPrep.cleaned, w, h);
+    expect(blankGeom.sectors.chaveGeometryDetected).toBe(false);
+  }, 15_000);
 });

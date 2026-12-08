@@ -171,34 +171,46 @@ export async function runCalibration({
   const rh = Math.max(24, Math.min(resized.height - ry, Math.round(selectedBlock.h)));
   const roiRgba = cropRgba(resized.rgba, resized.width, rx, ry, rw, rh);
 
-  const prep = shared.preprocessAndBinarizeWithOpenCv(cv, roiRgba, rw, rh);
-  const geom = shared.calibrateChaveWithOpenCv(cv, prep.cleaned, rw, rh);
+  const runPass = async (prepFn) => {
+    const preprocessed = prepFn(cv, roiRgba, rw, rh);
+    const geometry = shared.calibrateChaveWithOpenCv(cv, preprocessed.cleaned, rw, rh);
+    const extracted = shared.extractSectorDigits(geometry.cleaned, rw, rh, geometry.sectors);
+    const flatCrops = [];
+    for (const name of ['dividend', 'divisor', 'quotient', 'cascade']) {
+      for (const d of extracted[name].digits) {
+        flatCrops.push({ name, ...d });
+      }
+    }
+
+    let passOcr = { available: false, reason: 'OCR desativado', sectors: {}, cascadeRows: [] };
+    if (runOcr && flatCrops.length > 0) {
+      try {
+        const predictions = await classifyDigitCrops(flatCrops.map((f) => f.crop));
+        passOcr = shared.assembleOcrReading(extracted, flatCrops, predictions);
+      } catch (err) {
+        passOcr = {
+          available: false,
+          reason: err instanceof Error ? err.message : String(err),
+          sectors: {},
+          cascadeRows: []
+        };
+      }
+    } else if (runOcr) {
+      passOcr = { available: false, reason: 'nenhum dígito segmentado', sectors: {}, cascadeRows: [] };
+    }
+    return { preprocessed, geometry, ocr: passOcr };
+  };
+
+  let chosen = await runPass(shared.preprocessAndBinarizeWithOpenCv);
+  if (shared.shouldRetryAdaptivePass(chosen.geometry.sectors, chosen.ocr)) {
+    const adaptive = await runPass(shared.preprocessAdaptiveWithOpenCv);
+    chosen = shared.pickBetterVisionPass(chosen, adaptive);
+  }
+
+  const prep = chosen.preprocessed;
+  const geom = chosen.geometry;
   const sectors = geom.sectors;
-
-  const extracted = shared.extractSectorDigits(geom.cleaned, rw, rh, sectors);
-  const flatCrops = [];
-  for (const name of ['dividend', 'divisor', 'quotient', 'cascade']) {
-    for (const d of extracted[name].digits) {
-      flatCrops.push({ name, ...d });
-    }
-  }
-
-  let ocr = { available: false, reason: 'OCR desativado', sectors: {}, cascadeRows: [] };
-  if (runOcr && flatCrops.length > 0) {
-    try {
-      const predictions = await classifyDigitCrops(flatCrops.map((f) => f.crop));
-      ocr = shared.assembleOcrReading(extracted, flatCrops, predictions);
-    } catch (err) {
-      ocr = {
-        available: false,
-        reason: err instanceof Error ? err.message : String(err),
-        sectors: {},
-        cascadeRows: []
-      };
-    }
-  } else if (runOcr) {
-    ocr = { available: false, reason: 'nenhum dígito segmentado', sectors: {}, cascadeRows: [] };
-  }
+  const ocr = chosen.ocr;
 
   let audit = null;
   let diagnostic = null;

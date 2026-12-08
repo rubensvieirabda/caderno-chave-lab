@@ -8,13 +8,19 @@ import {
   assembleOcrReading,
   calibrateChaveWithOpenCv,
   extractSectorDigits,
-  preprocessAndBinarizeWithOpenCv
+  pickBetterVisionPass,
+  preprocessAdaptiveWithOpenCv,
+  preprocessAndBinarizeWithOpenCv,
+  shouldRetryAdaptivePass,
+  type OpenCvGeometryResult,
+  type OpenCvPreprocessResult
 } from './opencv-pipeline';
 import {
   OCR_MODEL_VERSION,
   OPENCV_BUILD_VERSION,
   OPENCV_PREPROCESSING_VERSION,
-  loadOpenCvInWorker
+  loadOpenCvInWorker,
+  type OpenCvNamespace
 } from './opencv-runtime';
 import type { VisionWorkerRequest, VisionWorkerResponse } from './worker-protocol';
 
@@ -128,27 +134,86 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
       return;
     }
 
-    const prep = preprocessAndBinarizeWithOpenCv(cv, rgba, width, height);
-    cleanedBuffer = prep.cleaned;
+    const runVisionPass = async (
+      prepFn: (c: OpenCvNamespace, buf: Uint8ClampedArray, w: number, h: number) => OpenCvPreprocessResult
+    ): Promise<{ preprocessed: OpenCvPreprocessResult; geometry: OpenCvGeometryResult; ocr: OcrReading }> => {
+      const preprocessed = prepFn(cv, rgba, width, height);
+      cleanedBuffer?.fill(0);
+      cleanedBuffer = preprocessed.cleaned;
+
+      const geometry = calibrateChaveWithOpenCv(cv, preprocessed.cleaned, width, height);
+      deskewedBuffer?.fill(0);
+      deskewedBuffer = geometry.cleaned;
+
+      const extracted = extractSectorDigits(geometry.cleaned, width, height, geometry.sectors);
+      const flat = (['dividend', 'divisor', 'quotient', 'cascade'] as const).flatMap((name) =>
+        extracted[name].digits.map((digit) => {
+          flatCropsToWipe.push(digit.crop);
+          return { name, ...digit };
+        })
+      );
+
+      let passOcr: OcrReading;
+      if (flat.length === 0) {
+        passOcr = assembleOcrReading(extracted, [], []);
+      } else {
+        try {
+          const session = await ensureOcrSession(assetBase);
+          const inputName = session.inputNames?.[0] || 'input';
+          const outputName = session.outputNames?.[0] || 'probs';
+          const data = new Float32Array(flat.length * 784);
+          for (let i = 0; i < flat.length; i++) {
+            data.set(flat[i].crop, i * 784);
+          }
+
+          const feeds: Record<string, ort.Tensor> = {};
+          feeds[inputName] = new ort.Tensor('float32', data, [flat.length, 784]);
+          const output = await session.run(feeds).finally(() => {
+            data.fill(0);
+          });
+          const probs = output[outputName].data as Float32Array;
+          const predictions = flat.map((_, i) => {
+            let best = 0;
+            let bestP = -1;
+            for (let k = 0; k < 10; k++) {
+              const p = probs[i * 10 + k];
+              if (p > bestP) {
+                bestP = p;
+                best = k;
+              }
+            }
+            return { digit: best, confidence: Number(bestP.toFixed(4)) };
+          });
+          passOcr = assembleOcrReading(extracted, flat, predictions);
+        } catch (err) {
+          passOcr = {
+            available: false,
+            reason: err instanceof Error ? err.message : 'Falha ao carregar ou executar o modelo ONNX local.',
+            model: 'mnist-digits.onnx',
+            modelVersion: OCR_MODEL_VERSION,
+            preprocessingVersion: OPENCV_PREPROCESSING_VERSION,
+            sectors: {
+              dividend: { rect: extracted.dividend.rect, candidateCount: 0, digits: [], text: '', confidence: 0 },
+              divisor: { rect: extracted.divisor.rect, candidateCount: 0, digits: [], text: '', confidence: 0 },
+              quotient: { rect: extracted.quotient.rect, candidateCount: 0, digits: [], text: '', confidence: 0 },
+              cascade: { rect: extracted.cascade.rect, candidateCount: 0, digits: [], text: '', confidence: 0 }
+            },
+            cascadeRows: []
+          };
+        }
+      }
+      return { preprocessed, geometry, ocr: passOcr };
+    };
 
     post({
       type: 'progress',
       runId,
       percent: 50,
       stage: 'ROI',
-      log: `[ROI] Área ${roiLabel} | Otsu=${prep.threshold} | Pautas removidas=${prep.removedLinePixels}px | Ruído=${prep.noiseRemoved}px.`
+      log: `[ROI] Normalizando iluminação e removendo pautas em ${roiLabel}...`
     });
 
-    post({
-      type: 'progress',
-      runId,
-      percent: 70,
-      stage: 'VEC',
-      log: '[VEC] Extraindo contornos OpenCV, pontuando hastes da chave e corrigindo inclinação...'
-    });
-
-    const geom = calibrateChaveWithOpenCv(cv, prep.cleaned, width, height);
-    deskewedBuffer = geom.cleaned;
+    const primaryPass = await runVisionPass(preprocessAndBinarizeWithOpenCv);
 
     if (cancelledRunIds.has(runId)) {
       const wiped = wipeBuffers();
@@ -156,76 +221,38 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
         type: 'cancelled',
         runId,
         wipedBytesCount: wiped,
-        log: '[SEC] Processamento cancelado antes da inferência ONNX; buffers descartados.'
+        log: '[SEC] Processamento cancelado após primeira passagem; buffers descartados.'
       });
       return;
     }
+
+    let chosenPass = primaryPass;
+    let usedAdaptiveFallback = false;
+
+    if (shouldRetryAdaptivePass(primaryPass.geometry.sectors, primaryPass.ocr)) {
+      post({
+        type: 'progress',
+        runId,
+        percent: 78,
+        stage: 'OCR',
+        log: '[CV] Sombra ou contraste irregular detectado; tentando 2ª passagem adaptativa OpenCV...'
+      });
+      const adaptivePass = await runVisionPass(preprocessAdaptiveWithOpenCv);
+      chosenPass = pickBetterVisionPass(primaryPass, adaptivePass);
+      usedAdaptiveFallback = chosenPass === adaptivePass;
+    }
+
+    const prep = chosenPass.preprocessed;
+    const geom = chosenPass.geometry;
+    const ocr = chosenPass.ocr;
 
     post({
       type: 'progress',
       runId,
       percent: 88,
       stage: 'OCR',
-      log: '[OCR] Segmentando dígitos por setor e classificando localmente com ONNX Runtime Web/WASM...'
+      log: `[OCR] ${usedAdaptiveFallback ? 'Passagem adaptativa selecionada' : 'Passagem padrão'} (threshold=${prep.threshold}) | Pautas removidas=${prep.removedLinePixels}px | Ruído=${prep.noiseRemoved}px.`
     });
-
-    const extracted = extractSectorDigits(geom.cleaned, width, height, geom.sectors);
-    const flat = (['dividend', 'divisor', 'quotient', 'cascade'] as const).flatMap((name) =>
-      extracted[name].digits.map((digit) => {
-        flatCropsToWipe.push(digit.crop);
-        return { name, ...digit };
-      })
-    );
-
-    let ocr: OcrReading;
-    if (flat.length === 0) {
-      ocr = assembleOcrReading(extracted, [], []);
-    } else {
-      try {
-        const session = await ensureOcrSession(assetBase);
-        const inputName = session.inputNames?.[0] || 'input';
-        const outputName = session.outputNames?.[0] || 'probs';
-        const data = new Float32Array(flat.length * 784);
-        for (let i = 0; i < flat.length; i++) {
-          data.set(flat[i].crop, i * 784);
-        }
-
-        const feeds: Record<string, ort.Tensor> = {};
-        feeds[inputName] = new ort.Tensor('float32', data, [flat.length, 784]);
-        const output = await session.run(feeds).finally(() => {
-          data.fill(0);
-        });
-        const probs = output[outputName].data as Float32Array;
-        const predictions = flat.map((_, i) => {
-          let best = 0;
-          let bestP = -1;
-          for (let k = 0; k < 10; k++) {
-            const p = probs[i * 10 + k];
-            if (p > bestP) {
-              bestP = p;
-              best = k;
-            }
-          }
-          return { digit: best, confidence: Number(bestP.toFixed(4)) };
-        });
-        ocr = assembleOcrReading(extracted, flat, predictions);
-      } catch (err) {
-        ocr = {
-          available: false,
-          reason: err instanceof Error ? err.message : 'Falha ao carregar ou executar o modelo ONNX local.',
-          model: 'mnist-digits.onnx',
-          modelVersion: OCR_MODEL_VERSION,
-          preprocessingVersion: OPENCV_PREPROCESSING_VERSION,
-          sectors: {
-            dividend: { rect: extracted.dividend.rect, candidateCount: 0, digits: [], text: '', confidence: 0 },
-            divisor: { rect: extracted.divisor.rect, candidateCount: 0, digits: [], text: '', confidence: 0 },
-            quotient: { rect: extracted.quotient.rect, candidateCount: 0, digits: [], text: '', confidence: 0 },
-            cascade: { rect: extracted.cascade.rect, candidateCount: 0, digits: [], text: '', confidence: 0 }
-          },
-          cascadeRows: []
-        };
-      }
-    }
 
     const wipedBytesCount = wipeBuffers();
 

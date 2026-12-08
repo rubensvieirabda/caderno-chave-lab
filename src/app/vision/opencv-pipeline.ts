@@ -58,6 +58,12 @@ export interface OpenCvPreprocessResult {
   noiseRemoved: number;
 }
 
+export interface VisionPassCandidate<G, O> {
+  preprocessed: OpenCvPreprocessResult;
+  geometry: G;
+  ocr: O;
+}
+
 export interface OpenCvGeometryResult {
   cleaned: Uint8Array;
   polylines: number[][][];
@@ -233,6 +239,89 @@ export function preprocessAndBinarizeWithOpenCv(
       }
     }
 
+    const stripped = stripNotebookLinesAndSpeckles(cv, binary, width, height, 3);
+    return {
+      cleaned: stripped.cleaned,
+      threshold: Math.round(otsuT),
+      binaryInk,
+      removedLinePixels: stripped.removedLinePixels,
+      noiseRemoved: stripped.noiseRemoved
+    };
+  } finally {
+    deleteOpenCvObjects(mats);
+  }
+}
+
+/**
+ * Segunda passagem com limiarização adaptativa gaussiana do OpenCV para quadros
+ * com sombra acentuada ou iluminação muito desigual entre setores.
+ */
+export function preprocessAdaptiveWithOpenCv(
+  cv: OpenCvNamespace,
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number
+): OpenCvPreprocessResult {
+  const mats: Array<{ delete?: () => void }> = [];
+  try {
+    const srcMat = cv['matFromArray'](height, width, cv['CV_8UC4'], rgba);
+    mats.push(srcMat);
+    const grayMat = new cv['Mat']();
+    mats.push(grayMat);
+    cv['cvtColor'](srcMat, grayMat, cv['COLOR_RGBA2GRAY']);
+
+    const blurMat = new cv['Mat']();
+    mats.push(blurMat);
+    cv['GaussianBlur'](grayMat, blurMat, new cv['Size'](3, 3), 0, 0, cv['BORDER_REPLICATE']);
+
+    const minSide = Math.min(width, height);
+    let blockSize = Math.max(21, Math.round(minSide * 0.08));
+    if (blockSize % 2 === 0) blockSize += 1;
+
+    const adaptMat = new cv['Mat']();
+    mats.push(adaptMat);
+    cv['adaptiveThreshold'](
+      blurMat,
+      adaptMat,
+      255,
+      cv['ADAPTIVE_THRESH_GAUSSIAN_C'],
+      cv['THRESH_BINARY_INV'],
+      blockSize,
+      12
+    );
+
+    const adaptData = adaptMat['data'] as Uint8Array;
+    const binary = new Uint8Array(width * height);
+    let binaryInk = 0;
+    for (let i = 0; i < adaptData.length; i++) {
+      if (adaptData[i] > 0) {
+        binary[i] = 1;
+        binaryInk++;
+      }
+    }
+
+    const stripped = stripNotebookLinesAndSpeckles(cv, binary, width, height, 4);
+    return {
+      cleaned: stripped.cleaned,
+      threshold: blockSize,
+      binaryInk,
+      removedLinePixels: stripped.removedLinePixels,
+      noiseRemoved: stripped.noiseRemoved
+    };
+  } finally {
+    deleteOpenCvObjects(mats);
+  }
+}
+
+function stripNotebookLinesAndSpeckles(
+  cv: OpenCvNamespace,
+  binary: Uint8Array,
+  width: number,
+  height: number,
+  maxNoiseArea = 3
+): { cleaned: Uint8Array; removedLinePixels: number; noiseRemoved: number } {
+  const mats: Array<{ delete?: () => void }> = [];
+  try {
     // Remoção de pautas horizontais contínuas de caderno (>= 72% da largura e finas)
     const cleaned = new Uint8Array(binary);
     let removedLinePixels = 0;
@@ -338,7 +427,7 @@ export function preprocessAndBinarizeWithOpenCv(
       }
     }
 
-    // Remoção de ruído isolado (<= 3 px) via connectedComponentsWithStats do OpenCV
+    // Remoção de ruído isolado (<= maxNoiseArea px) via connectedComponentsWithStats do OpenCV
     const cleanMat = cv['matFromArray'](height, width, cv['CV_8UC1'], cleaned);
     mats.push(cleanMat);
     const labelsMat = new cv['Mat']();
@@ -356,7 +445,7 @@ export function preprocessAndBinarizeWithOpenCv(
     let noiseRemoved = 0;
     for (let lbl = 1; lbl < numLabels; lbl++) {
       const area = statsData[lbl * 5 + 4];
-      if (area <= 3) {
+      if (area <= maxNoiseArea) {
         dropLabel[lbl] = 1;
         noiseRemoved += area;
       }
@@ -371,8 +460,6 @@ export function preprocessAndBinarizeWithOpenCv(
 
     return {
       cleaned,
-      threshold: Math.round(otsuT),
-      binaryInk,
       removedLinePixels,
       noiseRemoved
     };
@@ -560,7 +647,7 @@ function detectChaveCandidates(
       const len = Math.hypot(dx, dy);
       const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
       const cy = (y0 + y1) / 2;
-      if (Math.abs(angleDeg) <= 18 && len >= bw * 0.12 && cy <= minY + bh * 0.65) {
+      if (Math.abs(angleDeg) <= 22 && len >= bw * 0.12 && cy <= minY + bh * 0.65) {
         hCandidates.push({
           y: Math.round(cy),
           y0,
@@ -605,7 +692,7 @@ function detectChaveCandidates(
       const dy = y1 - y0;
       const len = Math.hypot(dx, dy);
       const angleFromVertical = (Math.atan2(dx, dy) * 180) / Math.PI;
-      if (Math.abs(angleFromVertical) <= 18 && len >= bh * 0.09 && y0 <= minY + bh * 0.5) {
+      if (Math.abs(angleFromVertical) <= 22 && len >= bh * 0.09 && y0 <= minY + bh * 0.5) {
         vCandidates.push({
           x: Math.round((x0 + x1) / 2),
           y0,
@@ -744,7 +831,7 @@ function detectChaveCandidates(
       if (h.x1 - v.x < bw * 0.11) continue;
 
       const orthoDiff = Math.abs(h.angleDeg + v.angleDeg);
-      if (orthoDiff > 22) continue;
+      if (orthoDiff > 28) continue;
 
       const posPenalty = Math.abs(hRelY - 0.28) * 120 + Math.abs(vRelX - 0.5) * 80;
       const cornerPenalty = distX * 1.6 + distY * 1.6 + orthoDiff * 3.0 + Math.abs(h.angleDeg) * 10.0;
@@ -1108,8 +1195,8 @@ export function groupDigitComponents(components: InkComponent[]): DigitGroup[] {
       }
 
       if (
-        (xOverlap > Math.min(grpW, c.w) * 0.25 && overlapY >= -Math.round(maxH * 0.15) && unionW <= unionH * 0.95) ||
-        (gapX <= maxGap && overlapY >= minH * 0.4 && unionW <= unionH * 0.9)
+        (xOverlap > Math.min(grpW, c.w) * 0.25 && overlapY >= -Math.round(maxH * 0.15) && unionW <= unionH * 1.15) ||
+        (gapX <= maxGap && overlapY >= minH * 0.4 && unionW <= unionH * 1.15)
       ) {
         target = grp;
         break;
@@ -1247,7 +1334,7 @@ export function renderDigit28(
     }
   }
 
-  const nbWeight = aspect < 0.4 ? 0.32 : 0.5;
+  const nbWeight = aspect < 0.35 ? 0.35 : 0.5;
   const reinforced = out.slice();
   for (let y = 1; y < 27; y++) {
     for (let x = 1; x < 27; x++) {
@@ -1371,4 +1458,50 @@ export function assembleOcrReading(
     });
 
   return reading;
+}
+
+const OCR_RETRY_CONFIDENCE = 0.78;
+
+function scoreVisionPass(sectors: SectorCalibration, ocr: OcrReading): number {
+  const names = ['dividend', 'divisor', 'quotient'] as const;
+  const geomBonus = sectors.chaveGeometryDetected ? 100 : 0;
+  const sectorPresence = names.filter((n) => ocr.sectors[n]?.text).length * 25;
+  const confidentCount = names.filter(
+    (n) => ocr.sectors[n]?.text && ocr.sectors[n].confidence >= OCR_RETRY_CONFIDENCE
+  ).length * 15;
+  const minConf = ocr.available
+    ? Math.min(...names.map((n) => (ocr.sectors[n]?.text ? ocr.sectors[n].confidence : 0)))
+    : 0;
+  const avgConf = ocr.available
+    ? names.reduce((sum, n) => sum + ocr.sectors[n].confidence, 0) / names.length
+    : 0;
+  const cascadeBonus = Math.min(12, ocr.cascadeRows.length * 2);
+  return geomBonus + sectorPresence + confidentCount + minConf * 10 + avgConf * 5 + cascadeBonus;
+}
+
+/**
+ * Decide se vale executar uma segunda passagem adaptativa quando a primeira
+ * não detectou a chave ou deixou qualquer setor principal vazio ou incerto.
+ */
+export function shouldRetryAdaptivePass(sectors: SectorCalibration, ocr: OcrReading): boolean {
+  if (!sectors.chaveGeometryDetected) return true;
+  if (!ocr.available) return false;
+  const names = ['dividend', 'divisor', 'quotient'] as const;
+  return names.some(
+    (n) => !ocr.sectors[n].text || ocr.sectors[n].candidateCount === 0 || ocr.sectors[n].confidence < OCR_RETRY_CONFIDENCE
+  );
+}
+
+/**
+ * Escolhe entre duas passagens (padrão vs. adaptativa) priorizando presença da chave,
+ * quantidade de setores legíveis e menor confiança incerta.
+ */
+export function pickBetterVisionPass<G extends { sectors: SectorCalibration }>(
+  primary: VisionPassCandidate<G, OcrReading>,
+  secondary: VisionPassCandidate<G, OcrReading>
+): VisionPassCandidate<G, OcrReading> {
+  return scoreVisionPass(secondary.geometry.sectors, secondary.ocr) >
+    scoreVisionPass(primary.geometry.sectors, primary.ocr)
+    ? secondary
+    : primary;
 }

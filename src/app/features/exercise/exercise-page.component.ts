@@ -351,6 +351,9 @@ function cropRgbaRect(
               [diagnostic]="diagnostic()"
               [tree]="expectedTree()"
               [extracted]="extractedAttempt()"
+              [provisionalExtracted]="provisionalExtracted()"
+              [provisionalDiagnostic]="provisionalDiagnostic()"
+              [handwritingPlan]="handwritingPlan()"
               [artifact]="artifact()"
               [saveOutcome]="saveOutcome()"
               [nextQuestionId]="nextQuestionId()"
@@ -436,6 +439,9 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
 
   readonly artifact = signal<VectorArtifact | null>(null);
   readonly extractedAttempt = signal<ExtractedChaveAttempt | null>(null);
+  readonly provisionalExtracted = signal<ExtractedChaveAttempt | null>(null);
+  readonly provisionalDiagnostic = signal<DiagnosticResult | null>(null);
+  readonly handwritingPlan = signal<string[]>([]);
   readonly diagnostic = signal<DiagnosticResult | null>(null);
   readonly saveOutcome = signal<RecordAttemptOutcome | null>(null);
 
@@ -514,6 +520,9 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
     if (decision.kind !== 'AUDITABLE') {
       this.diagnostic.set(decision.diagnostic);
       this.extractedAttempt.set(null);
+      this.provisionalExtracted.set(decision.provisionalExtracted ?? null);
+      this.provisionalDiagnostic.set(decision.provisionalDiagnostic ?? null);
+      this.handwritingPlan.set(decision.handwritingPlan ?? []);
       this.saveOutcome.set(null);
       this.stage.set('diagnostico');
     }
@@ -602,6 +611,9 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
     this.captureError.set(null);
     this.artifact.set(null);
     this.extractedAttempt.set(null);
+    this.provisionalExtracted.set(null);
+    this.provisionalDiagnostic.set(null);
+    this.handwritingPlan.set([]);
     this.diagnostic.set(null);
     this.saveOutcome.set(null);
     this.stage.set('processamento');
@@ -634,6 +646,9 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
         const tree = buildBrazilianChaveTree(q.dividend, q.divisor, q.mode);
         const diag = evaluateChaveAttempt(tree, decision.extracted);
         this.extractedAttempt.set(decision.extracted);
+        this.provisionalExtracted.set(null);
+        this.provisionalDiagnostic.set(null);
+        this.handwritingPlan.set([]);
         this.diagnostic.set(diag);
 
         if (
@@ -660,6 +675,9 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
         }
       } else {
         this.extractedAttempt.set(null);
+        this.provisionalExtracted.set(decision.provisionalExtracted ?? null);
+        this.provisionalDiagnostic.set(decision.provisionalDiagnostic ?? null);
+        this.handwritingPlan.set(decision.handwritingPlan ?? []);
         this.diagnostic.set(decision.diagnostic);
         this.saveOutcome.set(null);
       }
@@ -686,6 +704,9 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
         stepDiffs: []
       });
       this.extractedAttempt.set(null);
+      this.provisionalExtracted.set(null);
+      this.provisionalDiagnostic.set(null);
+      this.handwritingPlan.set([]);
       this.saveOutcome.set(null);
       this.stage.set('diagnostico');
     }
@@ -716,6 +737,9 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
     this.captureError.set(null);
     this.artifact.set(null);
     this.extractedAttempt.set(null);
+    this.provisionalExtracted.set(null);
+    this.provisionalDiagnostic.set(null);
+    this.handwritingPlan.set([]);
     this.diagnostic.set(null);
     this.saveOutcome.set(null);
     this.stage.set('captura');
