@@ -809,9 +809,24 @@ function detectChaveCandidates(
   const maxCornerDistX = Math.max(14, Math.round(bw * 0.08));
   const maxCornerDistY = Math.max(14, Math.round(bh * 0.08));
 
+  const countBoxInk = (x0: number, y0: number, x1: number, y1: number): number => {
+    const cx0 = Math.max(0, Math.min(width - 1, Math.round(x0)));
+    const cy0 = Math.max(0, Math.min(height - 1, Math.round(y0)));
+    const cx1 = Math.max(0, Math.min(width - 1, Math.round(x1)));
+    const cy1 = Math.max(0, Math.min(height - 1, Math.round(y1)));
+    let sum = 0;
+    for (let yy = cy0; yy <= cy1; yy += 2) {
+      const rowOff = yy * width;
+      for (let xx = cx0; xx <= cx1; xx += 2) {
+        if (mask[rowOff + xx]) sum++;
+      }
+    }
+    return sum;
+  };
+
   for (const h of hCandidates) {
     const hRelY = (h.y - minY) / bh;
-    if (hRelY < 0.06 || hRelY > 0.62) continue;
+    if (hRelY < 0.06 || hRelY > 0.68) continue;
 
     for (const v of vCandidates) {
       const vRelX = (v.x - minX) / bw;
@@ -833,9 +848,17 @@ function detectChaveCandidates(
       const orthoDiff = Math.abs(h.angleDeg + v.angleDeg);
       if (orthoDiff > 28) continue;
 
+      // Penaliza cantos falsos onde o bolsão do divisor ou dividendo está vazio
+      const bandTop = Math.max(minY, v.y0 - 6);
+      const bandBot = Math.max(bandTop + 4, h.y - 4);
+      const divisorPocketInk = countBoxInk(v.x + 5, bandTop, Math.min(maxX, h.x1), bandBot);
+      const dividendPocketInk = countBoxInk(Math.max(minX, v.x - bw * 0.48), bandTop, v.x - 5, bandBot);
+      const emptyPocketPenalty =
+        (divisorPocketInk < 3 ? 55 : 0) + (dividendPocketInk < 3 ? 45 : 0);
+
       const posPenalty = Math.abs(hRelY - 0.28) * 120 + Math.abs(vRelX - 0.5) * 80;
       const cornerPenalty = distX * 1.6 + distY * 1.6 + orthoDiff * 3.0 + Math.abs(h.angleDeg) * 10.0;
-      const score = h.len * 1.0 + v.len * 1.15 - cornerPenalty - posPenalty;
+      const score = h.len * 1.0 + v.len * 1.15 - cornerPenalty - posPenalty - emptyPocketPenalty;
 
       if (score > bestScore) {
         bestScore = score;
@@ -1462,21 +1485,46 @@ export function assembleOcrReading(
 
 const OCR_RETRY_CONFIDENCE = 0.78;
 
-function scoreVisionPass(sectors: SectorCalibration, ocr: OcrReading): number {
+function scoreVisionPass(
+  sectors: SectorCalibration,
+  ocr: OcrReading,
+  preprocessed?: OpenCvPreprocessResult
+): number {
   const names = ['dividend', 'divisor', 'quotient'] as const;
   const geomBonus = sectors.chaveGeometryDetected ? 100 : 0;
-  const sectorPresence = names.filter((n) => ocr.sectors[n]?.text).length * 25;
+  // Apenas setores com confiança razoável (>=0.62) recebem bônus cheio — evita que ruído
+  // adaptativo de baixa confiança (~50%) supere uma passagem limpa.
+  const crediblePresence = names.filter(
+    (n) => ocr.sectors[n]?.text && ocr.sectors[n].confidence >= 0.62
+  ).length * 26;
+  const weakPresence = names.filter(
+    (n) => ocr.sectors[n]?.text && ocr.sectors[n].confidence < 0.62
+  ).length * 4;
   const confidentCount = names.filter(
     (n) => ocr.sectors[n]?.text && ocr.sectors[n].confidence >= OCR_RETRY_CONFIDENCE
-  ).length * 15;
+  ).length * 24;
   const minConf = ocr.available
     ? Math.min(...names.map((n) => (ocr.sectors[n]?.text ? ocr.sectors[n].confidence : 0)))
     : 0;
   const avgConf = ocr.available
     ? names.reduce((sum, n) => sum + ocr.sectors[n].confidence, 0) / names.length
     : 0;
-  const cascadeBonus = Math.min(12, ocr.cascadeRows.length * 2);
-  return geomBonus + sectorPresence + confidentCount + minConf * 10 + avgConf * 5 + cascadeBonus;
+  const cascadeBonus = Math.min(12, ocr.cascadeRows.filter((r) => r.confidence >= 0.65).length * 3);
+  const inkRatio =
+    preprocessed && preprocessed.cleaned.length > 0
+      ? preprocessed.binaryInk / preprocessed.cleaned.length
+      : 0;
+  const noisePenalty = inkRatio > 0.15 ? 70 : 0;
+  return (
+    geomBonus +
+    crediblePresence +
+    weakPresence +
+    confidentCount +
+    minConf * 28 +
+    avgConf * 18 +
+    cascadeBonus -
+    noisePenalty
+  );
 }
 
 /**
@@ -1494,14 +1542,14 @@ export function shouldRetryAdaptivePass(sectors: SectorCalibration, ocr: OcrRead
 
 /**
  * Escolhe entre duas passagens (padrão vs. adaptativa) priorizando presença da chave,
- * quantidade de setores legíveis e menor confiança incerta.
+ * quantidade de setores legíveis com confiança crível e menor ruído.
  */
 export function pickBetterVisionPass<G extends { sectors: SectorCalibration }>(
   primary: VisionPassCandidate<G, OcrReading>,
   secondary: VisionPassCandidate<G, OcrReading>
 ): VisionPassCandidate<G, OcrReading> {
-  return scoreVisionPass(secondary.geometry.sectors, secondary.ocr) >
-    scoreVisionPass(primary.geometry.sectors, primary.ocr)
+  return scoreVisionPass(secondary.geometry.sectors, secondary.ocr, secondary.preprocessed) >
+    scoreVisionPass(primary.geometry.sectors, primary.ocr, primary.preprocessed)
     ? secondary
     : primary;
 }

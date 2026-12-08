@@ -23,6 +23,7 @@ const ALLOWED_EXTENSIONS = new Set([
   '.webp',
   '.wasm',
   '.onnx',
+  '.gz',
   '.db',
   '.json',
   '.txt'

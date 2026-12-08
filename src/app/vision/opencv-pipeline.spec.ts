@@ -5,11 +5,13 @@ import {
   decideAudit,
   evaluateChaveAttempt,
   parseCascadeRows,
+  verifyEuclideanIdentityWithMathJs,
   type QuestionDefinition,
   type VectorArtifact
 } from '../domain';
 import { detectInkBlocks } from './ink-blocks';
 import { validateImageMagicBytes } from './magic-bytes';
+import { fuseSingleSector } from './tesseract-ocr.service';
 import {
   calibrateChaveWithOpenCv,
   extractSectorDigits,
@@ -386,4 +388,35 @@ describe('Pipeline OpenCV.js e Segmentação (Etapa 3)', () => {
     const blankGeom = calibrateChaveWithOpenCv(cv, blankPrep.cleaned, w, h);
     expect(blankGeom.sectors.chaveGeometryDetected).toBe(false);
   }, 15_000);
+
+  it('funde consenso ONNX + Tesseract.js e valida prova real via mathjs', () => {
+    const weakOnnx = {
+      rect: { x0: 0, y0: 0, x1: 120, y1: 60 },
+      candidateCount: 3,
+      digits: [
+        { digit: 1, confidence: 0.68, bbox: { x: 10, y: 10, w: 12, h: 24 } },
+        { digit: 4, confidence: 0.91, bbox: { x: 26, y: 10, w: 16, h: 24 } },
+        { digit: 5, confidence: 0.89, bbox: { x: 46, y: 10, w: 16, h: 24 } }
+      ],
+      text: '145',
+      confidence: 0.68
+    };
+    const consensus = fuseSingleSector(weakOnnx, {
+      text: '145',
+      confidence: 0.74,
+      digits: weakOnnx.digits
+    });
+    expect(consensus.upgraded).toBe(true);
+    expect(consensus.sector.confidence).toBeGreaterThanOrEqual(0.78);
+
+    const rescue = fuseSingleSector(
+      { ...weakOnnx, text: '18', confidence: 0.54 },
+      { text: '145', confidence: 0.86, digits: weakOnnx.digits }
+    );
+    expect(rescue.upgraded).toBe(true);
+    expect(rescue.sector.text).toBe('145');
+
+    expect(verifyEuclideanIdentityWithMathJs('145', '5', '29', '0')).toBe(true);
+    expect(verifyEuclideanIdentityWithMathJs('145', '5', '28', '0')).toBe(false);
+  });
 });

@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
 import type { VectorArtifact } from '../domain/models';
+import { TesseractOcrService } from './tesseract-ocr.service';
 import type { VisionWorkerResponse, WorkerStage } from './worker-protocol';
 
 export interface VisionRunInput {
@@ -22,6 +23,7 @@ export interface VisionProgressState {
 @Injectable({ providedIn: 'root' })
 export class VisionWorkerService {
   private readonly doc = inject(DOCUMENT);
+  private readonly tesseractOcr = inject(TesseractOcrService);
   private worker: Worker | null = null;
   private activeRunId: string | null = null;
   private rejectActive: ((err: Error) => void) | null = null;
@@ -93,15 +95,7 @@ export class VisionWorkerService {
           }));
         } else if (msg.type === 'done') {
           cleanupHandlers();
-          this.activeRunId = null;
-          this.rejectActive = null;
-          this.state.update((s) => ({
-            ...s,
-            running: false,
-            percent: 100,
-            stage: 'EVAL'
-          }));
-          resolve({
+          const baseArtifact: VectorArtifact = {
             roiLabel: input.roiLabel,
             width: msg.payload.width,
             height: msg.payload.height,
@@ -113,7 +107,30 @@ export class VisionWorkerService {
             rawVertices: msg.payload.rawVertices,
             rdpVertices: msg.payload.rdpVertices,
             pipelineVersion: msg.payload.pipelineVersion
-          });
+          };
+          void this.tesseractOcr
+            .enhanceArtifact(baseArtifact, input.rgba, assetBase, (logLine) => {
+              this.state.update((s) => ({
+                ...s,
+                percent: Math.max(s.percent, 92),
+                stage: 'OCR',
+                logs: [...s.logs, logLine]
+              }));
+            })
+            .then((finalArtifact) => {
+              if (this.activeRunId !== runId) {
+                return;
+              }
+              this.activeRunId = null;
+              this.rejectActive = null;
+              this.state.update((s) => ({
+                ...s,
+                running: false,
+                percent: 100,
+                stage: 'EVAL'
+              }));
+              resolve(finalArtifact);
+            });
         } else if (msg.type === 'cancelled') {
           cleanupHandlers();
           this.activeRunId = null;

@@ -1,4 +1,4 @@
-export const APP_BUILD_VERSION = '2026-12-08-libs-v4';
+export const APP_BUILD_VERSION = '2026-12-08-tesseract-v5';
 export const APP_BUILD_STORAGE_KEY = 'chave_lab::v2::app_build';
 const SW_RELOAD_GUARD_KEY = 'ccl::reloaded_clean';
 

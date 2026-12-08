@@ -1,3 +1,10 @@
+import {
+  addDependencies,
+  bignumberDependencies,
+  create,
+  equalDependencies,
+  multiplyDependencies
+} from 'mathjs';
 import type {
   DiagnosticResult,
   ExpectedChaveStep,
@@ -8,8 +15,37 @@ import type {
   StepDiff
 } from './models';
 
+const math = create({
+  bignumberDependencies,
+  addDependencies,
+  multiplyDependencies,
+  equalDependencies
+});
+
 export const OCR_ACCEPT_CONFIDENCE = 0.78;
-export const PIPELINE_VERSION = '2.0.0-angular-cv';
+export const PIPELINE_VERSION = '2.1.0-angular-cv-tesseract';
+
+/**
+ * Verifica a prova real da divisão euclidiana (`divisor * quociente + resto = dividendo`)
+ * com aritmética BigNumber exata via `mathjs`.
+ */
+export function verifyEuclideanIdentityWithMathJs(
+  dividend: string,
+  divisor: string,
+  quotient: string,
+  remainder: string
+): boolean {
+  try {
+    const D = math.bignumber(dividend.replace(',', '.'));
+    const d = math.bignumber(divisor.replace(',', '.'));
+    const q = math.bignumber(quotient.replace(',', '.'));
+    const r = math.bignumber((remainder || '0').replace(',', '.'));
+    const lhs = math.add(math.multiply(d, q), r);
+    return Boolean(math.equal(lhs, D));
+  } catch {
+    return false;
+  }
+}
 
 function countDecimals(numStr: string): number {
   const parts = numStr.trim().split(',');
