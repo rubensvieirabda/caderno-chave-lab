@@ -16,7 +16,7 @@ import { ThemeService } from './ui/tokens/theme.service';
         Ir para o conteúdo principal
       </a>
 
-      <header class="border-b border-[var(--border-tech)] bg-[var(--surface)]/95 backdrop-blur-xs">
+      <header class="no-print border-b border-[var(--border-tech)] bg-[var(--surface)]/95 backdrop-blur-xs">
         <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <a routerLink="/" class="text-sm font-bold tracking-tight text-[var(--ink-main)] no-underline">

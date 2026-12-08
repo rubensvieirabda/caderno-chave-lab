@@ -182,7 +182,20 @@ export function verifyPublishedDirectory(dir, { allowHtaccess = false } = {}) {
     throw new Error(`Diretório de destino ausente: ${path.relative(ROOT, dir)}`);
   }
   const files = walkFiles(dir);
-  const required = ['index.html', 'data/caderno_chave.db', 'models/mnist-digits.onnx', 'wasm/sql-wasm.wasm', 'vendor/ort.wasm.min.js', 'vendor/opencv.js', 'SHA256SUMS'];
+  const required = [
+    'index.html',
+    'data/caderno_chave.db',
+    'models/mnist-digits.onnx',
+    'wasm/sql-wasm.wasm',
+    'wasm/sql-wasm.js',
+    'vendor/ort.wasm.min.js',
+    'vendor/ort-wasm-simd-threaded.mjs',
+    'vendor/ort-wasm-simd-threaded.wasm',
+    'vendor/ort-wasm-simd-threaded.jsep.mjs',
+    'vendor/ort-wasm-simd-threaded.jsep.wasm',
+    'vendor/opencv.js',
+    'SHA256SUMS'
+  ];
   if (allowHtaccess) required.push('.htaccess');
 
   const relSet = new Set(files.map((f) => f.rel));

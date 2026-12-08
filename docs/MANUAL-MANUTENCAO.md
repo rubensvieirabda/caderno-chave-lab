@@ -49,6 +49,7 @@ Este manual permite reproduzir o ambiente de desenvolvimento, validar o pipeline
 | `npm run build:apache` | Raiz do projeto (`ccl/`) | Compila Angular e gera `dist/apache/` com `deploy/apache/.htaccess` e `SHA256SUMS`. | Valide também no servidor Apache com `apachectl -t` e cabeçalhos HTTP. |
 | `npm run verify` | Raiz do projeto (`ccl/`) | Confere o SHA-256 do modelo ONNX e valida os diretórios empacotados (`dist/github-pages/` e `dist/apache/`). | Execute `npm run build:all` antes quando testar a árvore limpa. |
 | `npm run e2e:smoke` | Raiz do projeto (`ccl/`) | Executa smoke test Playwright sobre `dist/github-pages/` servido sob `/caderno-chave-lab/`. | Exige `npm run build:pages` prévio e binários do Playwright (`npx playwright install chromium`). |
+| `npm run e2e` | Raiz do projeto (`ccl/`) | Executa toda a suíte Playwright (`smoke.spec.ts` + `app.spec.ts` com `@axe-core/playwright` WCAG 2.2 AA e Worker real). | Valida 28 questões, tema claro/escuro, mobile/desktop, folha 3 no navegador e limpeza em escopo. |
 | `npm run calibrate` | Raiz do projeto (`ccl/`) | Executa o pipeline TypeScript compartilhado (`OpenCV.js/WASM` + `ONNX`) na foto local padrão (`001.jpeg`) ou caminho informado (`npm run calibrate -- <arquivo>`). | Suporta JPEG e PNG via `magic-bytes` e `scripts/png-decoder.mjs`; aceita `calculo-correto-1.jpeg` e `calculo-correto-2.png`. |
 
 ---
@@ -83,7 +84,9 @@ Este manual permite reproduzir o ambiente de desenvolvimento, validar o pipeline
 ### Pipeline OpenCV.js/WASM + ONNX compartilhado (Etapa 3)
 
 - Os módulos reais executados pelo Web Worker em `src/app/vision/` (`magic-bytes.ts`, `ink-blocks.ts`, `opencv-runtime.ts`, `opencv-pipeline.ts`, `vision.worker.ts`) são os mesmos importados em Node via `scripts/calibration-runner.mjs` (`esbuild` bundle de paridade).
-- Ativos copiados localmente para `public/vendor/` via `npm run copy:ocr`: runtime ONNX (`ort.wasm.min.js`, `ort-wasm-simd-threaded.*`) e OpenCV.js 4.12.0-release.1 (`opencv.js`), zero acesso externo em runtime.
+- Ativos copiados localmente para `public/vendor/` via `npm run copy:ocr`: runtime ONNX (`ort.wasm.min.js`, `ort-wasm-simd-threaded.mjs`, `ort-wasm-simd-threaded.wasm`, `ort-wasm-simd-threaded.jsep.mjs`, `ort-wasm-simd-threaded.jsep.wasm`) e OpenCV.js 4.12.0-release.1 (`opencv.js`), zero acesso externo em runtime.
+- `public/wasm/` recebe `sql-wasm.wasm` e `sql-wasm.js` via `npm run copy:wasm` (carregado sob demanda pelo `CatalogService` no navegador sem embutir referências Node no bundle esbuild).
+- Interface Angular 22 (`src/app/features/`): catálogo filtrável com 28 questões, captura (arquivo/arrastar/câmera HTTPS/folha simulada/ROI por ponteiro e teclado), progresso/cancelamento do Worker, visor vetorial SVG declarativo seguro, diagnóstico passo a passo, molde A4 (`#print-molde-a4`), histórico e configurações de privacidade. Legado (`index.html`, `src/main.js`, `src/main.css`, `vite.config.js`, `tests/calibration/submission.test.mjs`) removido após migração completa da cobertura para Vitest e Playwright.
 - `detectInkBlocks`: une o resto residual inferior à chave superior para preservar dígitos finais da cascata (ex.: `0` inferior em `calculo-correto-1.jpeg`).
 - `preprocessAndBinarizeWithOpenCv`: binarização Otsu híbrida sensível a sombra local, seguida de remoção morfológica de pautas longas.
 - `groupDigitComponents` + `renderDigit28`: separa dígitos completos adjacentes (ex.: `9` e `6` em `calculo-correto-2.png`), une fragmentos verticais do mesmo dígito e aplica suavização 3×3 com renormalização de pico sobre quadro 20×20 centrado por massa antes da inferência ONNX.

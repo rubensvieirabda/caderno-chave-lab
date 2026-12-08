@@ -8,7 +8,7 @@
   },
   "scripts": {
     "seed": "node scripts/seed-db.mjs",
-    "copy:wasm": "node -e \"const fs=require('fs');fs.mkdirSync('public/wasm',{recursive:true});fs.copyFileSync('node_modules/sql.js/dist/sql-wasm.wasm','public/wasm/sql-wasm.wasm')\"",
+    "copy:wasm": "node -e \"const fs=require('fs');fs.mkdirSync('public/wasm',{recursive:true});fs.copyFileSync('node_modules/sql.js/dist/sql-wasm.wasm','public/wasm/sql-wasm.wasm');fs.copyFileSync('node_modules/sql.js/dist/sql-wasm.js','public/wasm/sql-wasm.js')\"",
     "copy:ocr": "node scripts/copy-ocr-assets.mjs",
     "verify:model": "node scripts/verify-model.mjs",
     "prepare:assets": "npm run seed && npm run copy:wasm && npm run copy:ocr && npm run verify:model",
@@ -25,7 +25,8 @@
     "test": "npm run test:app && npm run test:legacy",
     "calibrate": "node scripts/calibration-runner.mjs",
     "verify": "npm run verify:model && node scripts/package-targets.mjs --verify-only",
-    "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts"
+    "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@angular/animations": "22.3.2",

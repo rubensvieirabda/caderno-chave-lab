@@ -89,6 +89,7 @@ test.describe('Smoke test sob /caderno-chave-lab/ (Etapa 1)', () => {
     await expect(page.locator('html')).toHaveClass(/dark/);
 
     // Navega para /#/exercicios/N1-Q02 e testa recarregamento direto
+    await page.getByTestId('link-n1-q02').waitFor({ state: 'visible' });
     await page.getByTestId('link-n1-q02').click();
     await expect(page).toHaveURL(/#\/exercicios\/N1-Q02$/);
     await expect(page.getByTestId('exercise-id')).toHaveText('N1-Q02');
@@ -97,7 +98,14 @@ test.describe('Smoke test sob /caderno-chave-lab/ (Etapa 1)', () => {
     await expect(page.getByTestId('exercise-id')).toHaveText('N1-Q02');
 
     // Confere resposta 200 dos artefatos de runtime locais sob o subcaminho
-    for (const asset of ['data/caderno_chave.db', 'wasm/sql-wasm.wasm', 'vendor/ort.wasm.min.js', 'models/mnist-digits.onnx']) {
+    for (const asset of [
+      'data/caderno_chave.db',
+      'wasm/sql-wasm.wasm',
+      'wasm/sql-wasm.js',
+      'vendor/ort.wasm.min.js',
+      'vendor/opencv.js',
+      'models/mnist-digits.onnx'
+    ]) {
       const res = await page.request.get(`${baseUrl}${asset}`);
       expect(res.status(), asset).toBe(200);
     }

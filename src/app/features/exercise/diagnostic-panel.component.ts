@@ -1,0 +1,216 @@
+import { Component, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import type { RecordAttemptOutcome } from '../../data/session-store.service';
+import type {
+  DiagnosticResult,
+  ExpectedChaveTree,
+  ExtractedChaveAttempt
+} from '../../domain/models';
+import { HlmBadgeDirective } from '../../ui/helm/hlm-badge.directive';
+import { HlmButtonDirective } from '../../ui/helm/hlm-button.directive';
+import { HlmCardDirective } from '../../ui/helm/hlm-card.directive';
+import { getStatusMeta } from '../../ui/status-meta';
+
+@Component({
+  selector: 'ccl-diagnostic-panel',
+  standalone: true,
+  imports: [RouterLink, HlmBadgeDirective, HlmButtonDirective, HlmCardDirective],
+  template: `
+    @if (diagnostic(); as diag) {
+      <div class="space-y-4" data-testid="diagnostic-panel">
+        <div hlmCard padding="sm" class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span
+                hlmBadge
+                [variant]="statusMeta(diag.status).badgeVariant"
+                data-testid="diagnostic-status-badge"
+              >
+                {{ diag.status }}
+              </span>
+              <h3 class="text-sm font-bold">{{ diag.title }}</h3>
+            </div>
+
+            @if (diag.structuralSimilarity !== undefined) {
+              <span class="text-xs font-bold text-[var(--ink-muted)]">
+                Similaridade estrutural: {{ Math.round(diag.structuralSimilarity * 100) }}%
+              </span>
+            }
+          </div>
+
+          <p class="text-xs leading-relaxed" data-testid="diagnostic-guidance">
+            {{ diag.guidance }}
+          </p>
+
+          @if (saveOutcome(); as outcome) {
+            <p
+              role="status"
+              data-testid="diagnostic-saved-badge"
+              class="text-[11px] px-2.5 py-1.5 rounded border border-[var(--border-tech)] bg-[var(--muted)] font-semibold"
+            >
+              @if (outcome.saved && !outcome.duplicate) {
+                Salvo localmente no histórico da sessão (chave_lab::v1::session).
+              } @else if (outcome.duplicate) {
+                Tentativa já registrada na sessão atual.
+              } @else {
+                Falha ou bloqueio de gravação no histórico: {{ outcome.error }}
+              }
+            </p>
+          } @else {
+            <p
+              role="status"
+              data-testid="diagnostic-not-saved-badge"
+              class="text-[11px] px-2.5 py-1.5 rounded border border-[var(--border-tech)] bg-[var(--muted)] text-[var(--ink-muted)]"
+            >
+              Não gravado no histórico: somente leituras auditáveis e conclusivas são persistidas.
+            </p>
+          }
+        </div>
+
+        <div class="grid gap-4 md:grid-cols-2">
+          @if (tree(); as t) {
+            <div hlmCard padding="sm" class="space-y-2">
+              <h4 class="text-xs font-bold">Chave esperada (gabarito algorítmico)</h4>
+              <div class="text-xs space-y-1 font-mono bg-[var(--muted)]/50 p-3 rounded border border-[var(--border-tech)]">
+                <p><strong>Operação:</strong> {{ t.originalDividend }} ÷ {{ t.originalDivisor }}</p>
+                <p><strong>Quociente:</strong> {{ t.expectedQuotient }} · <strong>Resto:</strong> {{ t.expectedRemainder }}</p>
+                <p><strong>Cascata esperada:</strong></p>
+                <ul class="list-disc pl-4 space-y-0.5">
+                  @for (s of t.steps; track s.stepIndex) {
+                    <li>
+                      Passo {{ s.stepIndex }}: parcial {{ s.partialDividend }} · subtraído {{ s.subtractedProduct }} · resto {{ s.partialRemainder }} (q={{ s.quotientDigit }})
+                    </li>
+                  }
+                </ul>
+                <p class="text-[11px] text-[var(--ink-muted)] pt-1">{{ t.proof }}</p>
+              </div>
+            </div>
+          }
+
+          @if (extracted(); as ext) {
+            <div hlmCard padding="sm" class="space-y-2">
+              <h4 class="text-xs font-bold">Leitura extraída da folha</h4>
+              <div class="text-xs space-y-1 font-mono bg-[var(--muted)]/50 p-3 rounded border border-[var(--border-tech)]">
+                <p>
+                  <strong>Operação lida:</strong> {{ ext.dividend || '?' }} ÷ {{ ext.divisor || '?' }}
+                </p>
+                <p>
+                  <strong>Quociente lido:</strong> {{ ext.quotient || '?' }} ·
+                  <strong>Resto final:</strong> {{ ext.finalRemainder || '?' }}
+                </p>
+                <p><strong>Passos extraídos:</strong></p>
+                @if (ext.cascadeSteps.length > 0) {
+                  <ul class="list-disc pl-4 space-y-0.5">
+                    @for (cs of ext.cascadeSteps; track $index) {
+                      <li>
+                        Passo {{ $index + 1 }}: parcial {{ cs.partialDividend }} · subtraído {{ cs.subtractedProduct || '—' }} · resto {{ cs.partialRemainder }}
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="text-[var(--ink-muted)]">Nenhuma linha completa de cascata extraída.</p>
+                }
+              </div>
+            </div>
+          } @else {
+            <div hlmCard padding="sm" class="space-y-2">
+              <h4 class="text-xs font-bold">Ação de recuperação recomendada</h4>
+              <p class="text-xs text-[var(--ink-muted)]">
+                @if (diag.status === 'ESTRUTURA_SEM_SUPORTE' && tree(); as t) {
+                  Confira manualmente sua folha com o gabarito algorítmico ao lado ({{ t.expectedQuotient }}, resto {{ t.expectedRemainder }}).
+                } @else {
+                  Volte para a captura para ajustar o recorte ROI, melhorar a iluminação da foto ou tentar novamente o processamento.
+                }
+              </p>
+            </div>
+          }
+        </div>
+
+        @if (diag.stepDiffs.length > 0) {
+          <div hlmCard padding="sm" class="space-y-2">
+            <h4 class="text-xs font-bold">Comparação passo a passo na cascata</h4>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr class="border-b border-[var(--border-tech)] text-[11px] text-[var(--ink-muted)]">
+                    <th class="py-1.5 pr-3">Passo</th>
+                    <th class="py-1.5 pr-3">Estado</th>
+                    <th class="py-1.5 pr-3">Esperado</th>
+                    <th class="py-1.5 pr-3">Lido</th>
+                    <th class="py-1.5">Observação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (diff of diag.stepDiffs; track diff.stepIndex) {
+                    <tr class="border-b border-[var(--border-tech)]/50">
+                      <td class="py-1.5 pr-3 font-bold">#{{ diff.stepIndex }}</td>
+                      <td class="py-1.5 pr-3">
+                        <span
+                          hlmBadge
+                          [variant]="diff.state === 'OK' ? 'success' : diff.state === 'WARN' ? 'warning' : 'danger'"
+                        >
+                          {{ diff.state }}
+                        </span>
+                      </td>
+                      <td class="py-1.5 pr-3">
+                        {{ diff.expected.partialDividend }} / -{{ diff.expected.subtractedProduct }} / r={{ diff.expected.partialRemainder }}
+                      </td>
+                      <td class="py-1.5 pr-3">
+                        @if (diff.got) {
+                          {{ diff.got.partialDividend }} / r={{ diff.got.partialRemainder }}
+                        } @else {
+                          —
+                        }
+                      </td>
+                      <td class="py-1.5 text-[var(--ink-muted)]">{{ diff.note }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" hlmBtn variant="outline" size="sm" (click)="retryCapture.emit()">
+              Reenviar ou ajustar recorte
+            </button>
+            @if (diag.status === 'FALHA_TECNICA') {
+              <button type="button" hlmBtn variant="default" size="sm" (click)="retryWorker.emit()">
+                Tentar novamente
+              </button>
+            }
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <a hlmBtn variant="outline" size="sm" routerLink="/historico">
+              Ver histórico
+            </a>
+            @if (nextQuestionId(); as nextId) {
+              <a hlmBtn variant="default" size="sm" [routerLink]="['/exercicios', nextId]">
+                Próximo exercício ({{ nextId }})
+              </a>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  `
+})
+export class DiagnosticPanelComponent {
+  protected readonly Math = Math;
+
+  readonly diagnostic = input<DiagnosticResult | null>(null);
+  readonly tree = input<ExpectedChaveTree | null>(null);
+  readonly extracted = input<ExtractedChaveAttempt | null>(null);
+  readonly saveOutcome = input<RecordAttemptOutcome | null>(null);
+  readonly nextQuestionId = input<string | null>(null);
+
+  readonly retryCapture = output<void>();
+  readonly retryWorker = output<void>();
+
+  statusMeta(status: DiagnosticResult['status']) {
+    return getStatusMeta(status);
+  }
+}

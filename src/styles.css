@@ -56,7 +56,7 @@ html.dark {
   --border: var(--border-tech);
   --input: var(--border-tech);
   --ring: #79c0ff;
-  --destructive: #f85149;
+  --destructive: #b91c1c;
 }
 
 body {
@@ -86,4 +86,33 @@ body {
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
   background-size: 16px 16px;
+}
+
+/* Molde A4 para impressão em folha sulfite/caderno (Etapa 4) */
+#print-molde-a4 {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  #print-molde-a4 {
+    display: block !important;
+    color: #000000 !important;
+    font-family: var(--font-mono);
+    width: 100%;
+  }
 }

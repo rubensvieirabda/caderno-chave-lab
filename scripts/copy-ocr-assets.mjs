@@ -16,7 +16,9 @@ const DEST = path.join(ROOT, 'public', 'vendor');
 const ORT_FILES = [
   'ort.wasm.min.js',
   'ort-wasm-simd-threaded.mjs',
-  'ort-wasm-simd-threaded.wasm'
+  'ort-wasm-simd-threaded.wasm',
+  'ort-wasm-simd-threaded.jsep.mjs',
+  'ort-wasm-simd-threaded.jsep.wasm'
 ];
 
 fs.mkdirSync(DEST, { recursive: true });

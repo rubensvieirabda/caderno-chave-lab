@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
-import initSqlJs, { type SqlJsDatabase } from 'sql.js';
+import type { SqlJsConfig, SqlJsDatabase, SqlJsStatic } from 'sql.js';
 import { buildBrazilianChaveTree } from '../domain/chave-engine';
 import type {
   ExpectedChaveTree,
@@ -30,15 +30,54 @@ function rowsToObjects<T>(result: { columns: string[]; values: unknown[][] } | u
   });
 }
 
+export type InitSqlJsFn = (config?: SqlJsConfig) => Promise<SqlJsStatic>;
+
+let browserSqlJsPromise: Promise<InitSqlJsFn> | null = null;
+
+function loadBrowserSqlJs(doc: Document, scriptUrl: string): Promise<InitSqlJsFn> {
+  const g = globalThis as unknown as { initSqlJs?: InitSqlJsFn };
+  if (typeof g.initSqlJs === 'function') {
+    return Promise.resolve(g.initSqlJs);
+  }
+  if (!browserSqlJsPromise) {
+    browserSqlJsPromise = new Promise<InitSqlJsFn>((resolve, reject) => {
+      const script = doc.createElement('script');
+      script.src = scriptUrl;
+      script.async = true;
+      script.onload = () => {
+        if (typeof g.initSqlJs === 'function') {
+          resolve(g.initSqlJs);
+        } else {
+          browserSqlJsPromise = null;
+          reject(new Error('Runtime SQLite WASM carregado sem símbolo global initSqlJs.'));
+        }
+      };
+      script.onerror = () => {
+        browserSqlJsPromise = null;
+        reject(new Error(`Falha ao carregar runtime SQLite local (${scriptUrl}).`));
+      };
+      doc.head.appendChild(script);
+    });
+  }
+  return browserSqlJsPromise;
+}
+
 /**
  * Decodifica o banco SQLite WASM (`caderno_chave.db`) a partir de bytes em memória,
  * mantendo paridade determinística com `content/catalog.json` e `scripts/seed-db.mjs`.
  */
 export async function readCatalogFromSqliteBytes(
   dbBytes: Uint8Array,
-  wasmUrl?: string
+  wasmUrl?: string,
+  initSqlJsOverride?: InitSqlJsFn
 ): Promise<CatalogSnapshot> {
-  const SQL = await initSqlJs(
+  const loader =
+    initSqlJsOverride ??
+    ((globalThis as unknown as { initSqlJs?: InitSqlJsFn }).initSqlJs as InitSqlJsFn | undefined);
+  if (typeof loader !== 'function') {
+    throw new Error('Função initSqlJs indisponível para inicializar SQLite WASM.');
+  }
+  const SQL = await loader(
     wasmUrl ? { locateFile: () => wasmUrl } : undefined
   );
   const db: SqlJsDatabase = new SQL.Database(dbBytes);
@@ -142,13 +181,17 @@ export class CatalogService {
       const baseUri = this.doc.baseURI || '/';
       const dbUrl = new URL('data/caderno_chave.db', baseUri).toString();
       const wasmUrl = new URL('wasm/sql-wasm.wasm', baseUri).toString();
+      const scriptUrl = new URL('wasm/sql-wasm.js', baseUri).toString();
 
-      const response = await fetch(dbUrl);
+      const [response, initFn] = await Promise.all([
+        fetch(dbUrl),
+        loadBrowserSqlJs(this.doc, scriptUrl)
+      ]);
       if (!response.ok) {
         throw new Error(`Falha ao carregar catálogo SQLite (HTTP ${response.status}).`);
       }
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const snapshot = await readCatalogFromSqliteBytes(bytes, wasmUrl);
+      const snapshot = await readCatalogFromSqliteBytes(bytes, wasmUrl, initFn);
 
       this.levels.set(snapshot.levels);
       this.questions.set(snapshot.questions);

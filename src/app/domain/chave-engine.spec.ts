@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import initSqlJs from 'sql.js';
 import catalogJson from '../../../content/catalog.json';
 import { readCatalogFromSqliteBytes } from '../data/catalog.service';
 import { decideAudit } from './audit-policy';
@@ -100,7 +101,7 @@ describe('Domínio do Método da Chave e Paridade SQLite (Etapa 2)', () => {
 
     const dbBytes = fs.readFileSync(path.resolve(process.cwd(), 'public/data/caderno_chave.db'));
     const wasmPath = path.resolve(process.cwd(), 'public/wasm/sql-wasm.wasm');
-    const sqliteCatalog = await readCatalogFromSqliteBytes(new Uint8Array(dbBytes), wasmPath);
+    const sqliteCatalog = await readCatalogFromSqliteBytes(new Uint8Array(dbBytes), wasmPath, initSqlJs);
 
     expect(sqliteCatalog.levels.length).toBe(7);
     expect(sqliteCatalog.questions.length).toBe(28);
