@@ -8,6 +8,10 @@ import { runCalibration } from '../../scripts/calibration-runner.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const IMAGE = path.join(ROOT, 'prints-calibragem', '001.jpeg');
 const INCLINED_IMAGE = path.join(ROOT, 'prints-calibragem', '002.jpeg');
+const FOLHA3_1 = path.join(ROOT, 'prints-calibragem', 'folha3-erro-repetido', 'calculo-correto-1.jpeg');
+const FOLHA3_2 = path.join(ROOT, 'prints-calibragem', 'folha3-erro-repetido', 'calculo-correto-2.png');
+const Q_N1_Q01 = { id: 'N1-Q01', mode: 'euclidean', dividend: '84', divisor: '2' };
+const Q_N1_Q02 = { id: 'N1-Q02', mode: 'euclidean', dividend: '96', divisor: '3' };
 const skip = fs.existsSync(IMAGE)
   ? false
   : 'foto local prints-calibragem/001.jpeg ausente (imagem pessoal nao versionada)';
@@ -89,4 +93,38 @@ test('calibragem 002: le todos os campos da auditoria com a chave inclinada', {
   for (const row of result.ocr.cascadeRows) {
     assert.ok(row.confidence >= 0.78, `linha ${row.text}: confiança ${row.confidence}`);
   }
+});
+
+test('calibragem folha3: calculo-correto-1.jpeg e calculo-correto-2.png validam 96 / 3 = 32 com CHAVE_COMPLETA', {
+  skip: fs.existsSync(FOLHA3_1) && fs.existsSync(FOLHA3_2)
+    ? false
+    : 'imagens locais de folha3 ausentes'
+}, async () => {
+  for (const imgPath of [FOLHA3_1, FOLHA3_2]) {
+    const r = await runCalibration({ imagePath: imgPath, silent: true, question: Q_N1_Q02 });
+    assert.equal(r.sectors.method, 'L-lines', path.basename(imgPath));
+    assert.equal(r.sectors.chaveGeometryDetected, true, path.basename(imgPath));
+    assert.equal(r.ocr.available, true, path.basename(imgPath));
+    assert.equal(r.ocr.sectors.dividend.text, '96', path.basename(imgPath));
+    assert.equal(r.ocr.sectors.divisor.text, '3', path.basename(imgPath));
+    assert.equal(r.ocr.sectors.quotient.text, '32', path.basename(imgPath));
+    assert.deepEqual(Array.from(r.ocr.cascadeRows, row => row.text), ['9', '06', '6', '0'], path.basename(imgPath));
+    assert.ok(r.ocr.sectors.dividend.confidence >= 0.78);
+    assert.ok(r.ocr.sectors.divisor.confidence >= 0.78);
+    assert.ok(r.ocr.sectors.quotient.confidence >= 0.78);
+    for (const row of r.ocr.cascadeRows) {
+      assert.ok(row.confidence >= 0.78, `${path.basename(imgPath)} cascata ${row.text}: ${row.confidence}`);
+    }
+    assert.equal(r.audit?.kind, 'AUDITABLE', path.basename(imgPath));
+    assert.equal(r.diagnostic?.status, 'CHAVE_COMPLETA', path.basename(imgPath));
+  }
+});
+
+test('resubmissao entre exercicios distintos (N1-Q01 vs N1-Q02) preserva isolacao de diagnostico', {
+  skip
+}, async () => {
+  const onMatch = await runCalibration({ imagePath: IMAGE, silent: true, question: Q_N1_Q01 });
+  const onOther = await runCalibration({ imagePath: IMAGE, silent: true, question: Q_N1_Q02 });
+  assert.equal(onMatch.diagnostic?.status, 'CHAVE_COMPLETA');
+  assert.equal(onOther.diagnostic?.status, 'ERRO_NO_ALGORITMO');
 });

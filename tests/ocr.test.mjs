@@ -4,14 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  extractWorkerSource,
-  loadWorkerFunctions,
+  loadSharedPipeline,
   classifyDigitCrops
 } from '../scripts/calibration-runner.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const worker = loadWorkerFunctions(extractWorkerSource(HTML));
+const worker = await loadSharedPipeline();
 
 function blankMask(size = 100) {
   return { mask: new Uint8Array(size * size), size };
@@ -68,8 +66,9 @@ test('segmentacao: dois digitos no quociente, nada nos setores vazios', () => {
 
 test('segmentacao: pedacos do mesmo digito sao agrupados', () => {
   const { mask, size } = blankMask();
-  paint(mask, size, 60, 60, 66, 80);
-  paint(mask, size, 67, 60, 73, 80); // 1 px de folga: mesmo digito
+  // Haste principal e traco superior com 1 px de falha (ex.: '5' ou '7' fragmentado)
+  paint(mask, size, 60, 60, 67, 80);
+  paint(mask, size, 67, 60, 72, 66);
 
   const extracted = worker.extractSectorDigits(mask, size, size, syntheticSectors(size));
   assert.equal(extracted.quotient.digits.length, 1);

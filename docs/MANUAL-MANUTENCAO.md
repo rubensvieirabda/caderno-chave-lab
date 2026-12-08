@@ -49,7 +49,7 @@ Este manual permite reproduzir o ambiente de desenvolvimento, validar o pipeline
 | `npm run build:apache` | Raiz do projeto (`ccl/`) | Compila Angular e gera `dist/apache/` com `deploy/apache/.htaccess` e `SHA256SUMS`. | Valide também no servidor Apache com `apachectl -t` e cabeçalhos HTTP. |
 | `npm run verify` | Raiz do projeto (`ccl/`) | Confere o SHA-256 do modelo ONNX e valida os diretórios empacotados (`dist/github-pages/` e `dist/apache/`). | Execute `npm run build:all` antes quando testar a árvore limpa. |
 | `npm run e2e:smoke` | Raiz do projeto (`ccl/`) | Executa smoke test Playwright sobre `dist/github-pages/` servido sob `/caderno-chave-lab/`. | Exige `npm run build:pages` prévio e binários do Playwright (`npx playwright install chromium`). |
-| `npm run calibrate` | Raiz do projeto (`ccl/`) | Executa visão + OCR na foto local padrão (`prints-calibragem/001.jpeg`). | Na linha de base atual, `calibration-runner.mjs` decodifica apenas JPEG (`jpeg-js`) até a Etapa 3. |
+| `npm run calibrate` | Raiz do projeto (`ccl/`) | Executa o pipeline TypeScript compartilhado (`OpenCV.js/WASM` + `ONNX`) na foto local padrão (`001.jpeg`) ou caminho informado (`npm run calibrate -- <arquivo>`). | Suporta JPEG e PNG via `magic-bytes` e `scripts/png-decoder.mjs`; aceita `calculo-correto-1.jpeg` e `calculo-correto-2.png`. |
 
 ---
 
@@ -80,10 +80,18 @@ Este manual permite reproduzir o ambiente de desenvolvimento, validar o pipeline
 - O modelo ONNX (`public/models/mnist-digits.onnx`) é validado por SHA-256 antes de qualquer build (`scripts/verify-model.mjs`).
 - O limiar mínimo de confiança do OCR (`0,78`) não deve ser reduzido sem bateria prévia de controles negativos medindo falsos aceites.
 
+### Pipeline OpenCV.js/WASM + ONNX compartilhado (Etapa 3)
+
+- Os módulos reais executados pelo Web Worker em `src/app/vision/` (`magic-bytes.ts`, `ink-blocks.ts`, `opencv-runtime.ts`, `opencv-pipeline.ts`, `vision.worker.ts`) são os mesmos importados em Node via `scripts/calibration-runner.mjs` (`esbuild` bundle de paridade).
+- Ativos copiados localmente para `public/vendor/` via `npm run copy:ocr`: runtime ONNX (`ort.wasm.min.js`, `ort-wasm-simd-threaded.*`) e OpenCV.js 4.12.0-release.1 (`opencv.js`), zero acesso externo em runtime.
+- `detectInkBlocks`: une o resto residual inferior à chave superior para preservar dígitos finais da cascata (ex.: `0` inferior em `calculo-correto-1.jpeg`).
+- `preprocessAndBinarizeWithOpenCv`: binarização Otsu híbrida sensível a sombra local, seguida de remoção morfológica de pautas longas.
+- `groupDigitComponents` + `renderDigit28`: separa dígitos completos adjacentes (ex.: `9` e `6` em `calculo-correto-2.png`), une fragmentos verticais do mesmo dígito e aplica suavização 3×3 com renormalização de pico sobre quadro 20×20 centrado por massa antes da inferência ONNX.
+
 ### Como reproduzir e diagnosticar uma falha
 
-1. Verifique primeiro se o arquivo de entrada é JPEG ou PNG válido (magic bytes).
-2. Execute o executor local de calibração e inspecione: tamanho de trabalho, ROI selecionada, limiar/binarização, hastes `H`/`V` candidatas, `splitX`/`splitY`, recortes 28×28 e confiança por dígito.
+1. Verifique primeiro se o arquivo de entrada é JPEG ou PNG válido (magic bytes em `src/app/vision/magic-bytes.ts`).
+2. Execute `npm run calibrate -- <caminho>` e inspecione: tamanho de trabalho, ROI selecionada, limiar/binarização (`Otsu`), hastes `H`/`V` candidatas, `splitX`/`splitY`, recortes 28×28 e confiança por dígito.
 3. Compare o resultado do runner Node com o processamento real no navegador compilado (diferenças de decodificação, escala ou recorte aparecem aí).
 4. Consulte os casos registrados da folha 3 em `docs/BASELINE-REPRODUCAO-ETAPA-0.md` e `tests/calibration/folha3.case.json`.
 

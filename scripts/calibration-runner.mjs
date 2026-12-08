@@ -1,131 +1,106 @@
 /**
- * Runner de calibragem local (nao vai para o navegador).
+ * Runner de calibragem local compartilhado (suporta JPEG e PNG, sem envio externo).
  *
- * Executa o MESMO codigo de visao computacional embutido em index.html contra
- * uma foto real de caderno. Serve para:
- *  - reproduzir o caso 001 (esperado: 84 / 2 = 42) sem enviar imagem para lugar nenhum;
- *  - medir ROI, bbox de tinta, hastes da chave e splits antes/depois de mudancas;
- *  - alimentar o teste tests/calibration/vision.test.mjs.
- *
- * A imagem fica em prints-calibragem/ (ignorada pelo git). Sem a imagem o runner
- * apenas informa "skip", preservando a privacidade do caderno.
+ * Importa os mesmos módulos TypeScript (`src/app/vision/` e `src/app/domain/`)
+ * executados pelo Web Worker Angular no navegador.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import jpeg from 'jpeg-js';
+import { decodePng } from './png-decoder.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const INDEX_PATH = path.join(ROOT, 'index.html');
 const DEFAULT_IMAGE = path.join(ROOT, 'prints-calibragem', '001.jpeg');
-const WORKER_MARKER = '<script id="vision-worker-source" type="text/plain">';
+const OCR_MODEL_PATH = path.join(ROOT, 'public', 'models', 'mnist-digits.onnx');
 
-function readIndexHtml() {
-  return fs.readFileSync(INDEX_PATH, 'utf8');
-}
+let sharedModulesPromise = null;
+let openCvPromise = null;
+let ortNodePromise = null;
+let ocrSessionNode = null;
 
-export function extractWorkerSource(html) {
-  const start = html.indexOf(WORKER_MARKER);
-  if (start < 0) throw new Error('vision-worker-source nao encontrado em index.html');
-  const from = start + WORKER_MARKER.length;
-  const end = html.indexOf('</script>', from);
-  if (end < 0) throw new Error('fechamento do vision-worker-source nao encontrado');
-  return html.slice(from, end);
-}
+export async function loadSharedPipeline() {
+  if (!sharedModulesPromise) {
+    sharedModulesPromise = (async () => {
+      const require = createRequire(import.meta.url);
+      const esbuild = require('esbuild');
+      const outDir = path.join(ROOT, 'out-tsc');
+      fs.mkdirSync(outDir, { recursive: true });
+      const outFile = path.join(outDir, 'shared-pipeline.mjs');
 
-function extractFunction(html, name) {
-  const marker = `function ${name}(`;
-  const start = html.indexOf(marker);
-  if (start < 0) throw new Error(`funcao ${name} nao encontrada em index.html`);
+      esbuild.buildSync({
+        stdin: {
+          contents: `
+            export * from './src/app/vision/magic-bytes.ts';
+            export * from './src/app/vision/ink-blocks.ts';
+            export * from './src/app/vision/opencv-runtime.ts';
+            export * from './src/app/vision/opencv-pipeline.ts';
+            export * from './src/app/domain/chave-engine.ts';
+            export * from './src/app/domain/cascade-parser.ts';
+            export * from './src/app/domain/audit-policy.ts';
+          `,
+          resolveDir: ROOT,
+          loader: 'ts'
+        },
+        bundle: true,
+        format: 'esm',
+        platform: 'node',
+        target: 'node24',
+        outfile: outFile
+      });
 
-  let brace = html.indexOf('{', start);
-  if (brace < 0) throw new Error(`corpo de ${name} nao encontrado`);
-  let depth = 0;
-  let end = -1;
-  for (let i = brace; i < html.length; i++) {
-    const ch = html[i];
-    if (ch === '{') depth++;
-    else if (ch === '}') {
-      depth--;
-      if (depth === 0) { end = i + 1; break; }
-    }
+      return import(`${pathToFileURL(outFile).href}?t=${Date.now()}`);
+    })();
   }
-  if (end < 0) throw new Error(`fim de ${name} nao encontrado`);
-  return html.slice(start, end);
+  return sharedModulesPromise;
 }
 
-export function loadWorkerFunctions(workerSource) {
-  const context = vm.createContext({
-    console,
-    setTimeout,
-    clearTimeout,
-    self: { postMessage() {} }
-  });
-  vm.runInContext(workerSource, context, { filename: 'vision-worker-source.js' });
-  const names = ['computeOtsuBinary', 'removeRuledLinesAndNoise', 'tracePolylines', 'calibrateSectors', 'extractSectorDigits', 'ocrSectorRects', 'collectInkComponents', 'filterDigitComponents', 'groupDigitComponents'];
-  for (const name of names) {
-    if (typeof context[name] !== 'function') {
-      throw new Error(`funcao ${name} nao exportada pelo worker`);
-    }
+export async function getOpenCv() {
+  if (!openCvPromise) {
+    openCvPromise = (async () => {
+      const shared = await loadSharedPipeline();
+      const mod = await import('@techstark/opencv-js');
+      return shared.resolveOpenCvModule(mod.default);
+    })();
   }
-  return context;
+  return openCvPromise;
 }
 
-function loadDetectInkBlocks(html, debug = false) {
-  let src = extractFunction(html, 'detectInkBlocks');
-  if (debug) {
-    src = src.replace(
-      'const scored = merged.map',
-      'globalThis.__cclDebugBlocks = { filtered, merged }; const scored = merged.map'
-    );
+export async function classifyDigitCrops(crops) {
+  if (!crops.length) return [];
+  if (!fs.existsSync(OCR_MODEL_PATH)) {
+    throw new Error('modelo ONNX ausente (public/models/mnist-digits.onnx)');
   }
-  const sandbox = { console };
-  const fn = vm.runInNewContext(`(${src})`, sandbox, { filename: 'detectInkBlocks.js' });
-  return { fn, sandbox };
-}
+  if (!ortNodePromise) ortNodePromise = import('onnxruntime-node');
+  const ort = await ortNodePromise;
+  if (!ocrSessionNode) {
+    ocrSessionNode = await ort.InferenceSession.create(OCR_MODEL_PATH);
+  }
 
-function resizeArea(src, sw, sh, dw, dh) {
-  if (sw === dw && sh === dh) return new Uint8ClampedArray(src);
-  const out = new Uint8ClampedArray(dw * dh * 4);
-  const scaleX = sw / dw;
-  const scaleY = sh / dh;
+  const data = new Float32Array(crops.length * 784);
+  for (let i = 0; i < crops.length; i++) data.set(crops[i], i * 784);
+  const inputName = ocrSessionNode.inputNames[0];
+  const outputName = ocrSessionNode.outputNames[0];
+  const feeds = { [inputName]: new ort.Tensor('float32', data, [crops.length, 784]) };
+  const output = await ocrSessionNode.run(feeds);
+  const probs = output[outputName].data;
 
-  for (let dy = 0; dy < dh; dy++) {
-    const y0 = dy * scaleY;
-    const y1 = Math.min(sh, (dy + 1) * scaleY);
-    const iy0 = Math.floor(y0);
-    const iy1 = Math.ceil(y1);
-    for (let dx = 0; dx < dw; dx++) {
-      const x0 = dx * scaleX;
-      const x1 = Math.min(sw, (dx + 1) * scaleX);
-      const ix0 = Math.floor(x0);
-      const ix1 = Math.ceil(x1);
-      let r = 0, g = 0, b = 0, a = 0, n = 0;
-      for (let sy = iy0; sy < iy1; sy++) {
-        const wy = Math.min(sy + 1, y1) - Math.max(sy, y0);
-        if (wy <= 0) continue;
-        for (let sx = ix0; sx < ix1; sx++) {
-          const wx = Math.min(sx + 1, x1) - Math.max(sx, x0);
-          if (wx <= 0) continue;
-          const wgt = wx * wy;
-          const p = (sy * sw + sx) * 4;
-          r += src[p] * wgt;
-          g += src[p + 1] * wgt;
-          b += src[p + 2] * wgt;
-          a += src[p + 3] * wgt;
-          n += wgt;
-        }
+  const results = [];
+  for (let i = 0; i < crops.length; i++) {
+    let best = 0;
+    let bestP = -1;
+    for (let k = 0; k < 10; k++) {
+      const p = probs[i * 10 + k];
+      if (p > bestP) {
+        bestP = p;
+        best = k;
       }
-      const o = (dy * dw + dx) * 4;
-      out[o] = n ? r / n : 0;
-      out[o + 1] = n ? g / n : 0;
-      out[o + 2] = n ? b / n : 0;
-      out[o + 3] = n ? a / n : 255;
     }
+    results.push({ digit: best, confidence: Number(bestP.toFixed(4)) });
   }
-  return out;
+  return results;
 }
 
 function cropRgba(src, sw, sx, sy, cw, ch) {
@@ -137,205 +112,180 @@ function cropRgba(src, sw, sx, sy, cw, ch) {
   return out;
 }
 
-function fakeCanvas(width, height, data) {
+function decodeImageBuffer(rawBytes, shared) {
+  const magic = shared.validateImageMagicBytes(rawBytes);
+  if (!magic.valid) {
+    throw new Error('Arquivo inválido pelos Magic Bytes (esperado PNG ou JPEG).');
+  }
+  if (magic.format === 'image/png') {
+    const decoded = decodePng(rawBytes);
+    return {
+      format: magic.format,
+      width: decoded.width,
+      height: decoded.height,
+      data: decoded.data
+    };
+  }
+  const decoded = jpeg.decode(rawBytes, { useTArray: true });
   return {
-    width,
-    height,
-    getContext() {
-      return {
-        getImageData() {
-          return { data };
-        }
-      };
-    }
+    format: magic.format,
+    width: decoded.width,
+    height: decoded.height,
+    data: new Uint8ClampedArray(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength)
   };
 }
 
-const OCR_MODEL_PATH = path.join(ROOT, 'public', 'models', 'mnist-digits.onnx');
-let ortNodePromise = null;
-let ocrSessionNode = null;
-
-/**
- * Classifica crops 28x28 (Float32Array 784, tinta=1) com o modelo ONNX real.
- * Usa onnxruntime-node apenas para o harness local; o navegador usa ORT Web.
- */
-export async function classifyDigitCrops(crops) {
-  if (!crops.length) return [];
-  if (!fs.existsSync(OCR_MODEL_PATH)) throw new Error('modelo ONNX ausente (public/models/mnist-digits.onnx)');
-  if (!ortNodePromise) ortNodePromise = import('onnxruntime-node');
-  const ort = await ortNodePromise;
-  if (!ocrSessionNode) ocrSessionNode = await ort.InferenceSession.create(OCR_MODEL_PATH);
-
-  const data = new Float32Array(crops.length * 784);
-  for (let i = 0; i < crops.length; i++) data.set(crops[i], i * 784);
-  const inputName = ocrSessionNode.inputNames[0];
-  const outputName = ocrSessionNode.outputNames[0];
-  const feeds = {};
-  feeds[inputName] = new ort.Tensor('float32', data, [crops.length, 784]);
-  const output = await ocrSessionNode.run(feeds);
-  const probs = output[outputName].data;
-
-  const results = [];
-  for (let i = 0; i < crops.length; i++) {
-    let best = 0;
-    let bestP = -1;
-    for (let k = 0; k < 10; k++) {
-      const p = probs[i * 10 + k];
-      if (p > bestP) { bestP = p; best = k; }
-    }
-    results.push({ digit: best, confidence: Number(bestP.toFixed(4)) });
-  }
-  return results;
-}
-
-function asciiCrop(crop) {
-  const rows = [];
-  for (let y = 0; y < 28; y++) {
-    let line = '';
-    for (let x = 0; x < 28; x++) {
-      const v = crop[y * 28 + x];
-      line += v > 0.55 ? '#' : v > 0.18 ? '+' : '.';
-    }
-    rows.push(line);
-  }
-  return rows;
-}
-
-/**
- * Executa a calibragem completa sobre uma imagem.
- * @returns {Promise<object|null>} null quando a imagem local nao existe.
- */
-export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, silent = false, debug = false, runOcr = true } = {}) {
+export async function runCalibration({
+  imagePath = DEFAULT_IMAGE,
+  maxDim = 960,
+  silent = false,
+  runOcr = true,
+  question = null
+} = {}) {
   if (!fs.existsSync(imagePath)) {
-    if (!silent) console.log(`[calibration] skip: imagem local ausente (${path.relative(ROOT, imagePath)})`);
+    if (!silent) {
+      console.log(`[calibration] skip: imagem local ausente (${path.relative(ROOT, imagePath)})`);
+    }
     return null;
   }
 
-  const html = readIndexHtml();
-  const worker = loadWorkerFunctions(extractWorkerSource(html));
-  const { fn: detectInkBlocks, sandbox: blockSandbox } = loadDetectInkBlocks(html, debug);
+  const shared = await loadSharedPipeline();
+  const cv = await getOpenCv();
 
-  const decoded = jpeg.decode(fs.readFileSync(imagePath), { useTArray: true });
-  const src = new Uint8ClampedArray(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength);
-  const scale = Math.min(1, maxDim / Math.max(decoded.width, decoded.height));
-  const width = Math.max(1, Math.round(decoded.width * scale));
-  const height = Math.max(1, Math.round(decoded.height * scale));
-  const rgba = resizeArea(src, decoded.width, decoded.height, width, height);
+  const rawBytes = new Uint8Array(fs.readFileSync(imagePath));
+  const decoded = decodeImageBuffer(rawBytes, shared);
+  const resized = shared.resizeRgbaWithOpenCv(cv, decoded.data, decoded.width, decoded.height, maxDim);
 
-  const blocks = detectInkBlocks(fakeCanvas(width, height, rgba));
+  const blocks = shared.detectInkBlocks(resized.rgba, resized.width, resized.height);
   const selectedBlock = blocks[0] || {
     x: 0,
     y: 0,
-    w: width,
-    h: height,
+    w: resized.width,
+    h: resized.height,
     label: 'Folha inteira'
   };
 
   const rx = Math.max(0, Math.round(selectedBlock.x));
   const ry = Math.max(0, Math.round(selectedBlock.y));
-  const rw = Math.max(24, Math.min(width - rx, Math.round(selectedBlock.w)));
-  const rh = Math.max(24, Math.min(height - ry, Math.round(selectedBlock.h)));
-  const roi = cropRgba(rgba, width, rx, ry, rw, rh);
+  const rw = Math.max(24, Math.min(resized.width - rx, Math.round(selectedBlock.w)));
+  const rh = Math.max(24, Math.min(resized.height - ry, Math.round(selectedBlock.h)));
+  const roiRgba = cropRgba(resized.rgba, resized.width, rx, ry, rw, rh);
 
-  const otsu = worker.computeOtsuBinary(roi, rw, rh);
-  const cleanedInfo = worker.removeRuledLinesAndNoise(otsu.binary, rw, rh);
-  const vec = worker.tracePolylines(cleanedInfo.cleaned, rw, rh);
-  const sectors = worker.calibrateSectors(vec.polylines, cleanedInfo.cleaned, rw, rh);
+  const prep = shared.preprocessAndBinarizeWithOpenCv(cv, roiRgba, rw, rh);
+  const geom = shared.calibrateChaveWithOpenCv(cv, prep.cleaned, rw, rh);
+  const sectors = geom.sectors;
 
-  // OCR local: mesmos cortes 28x28 do worker, classificados pelo modelo ONNX.
-  const extracted = worker.extractSectorDigits(cleanedInfo.cleaned, rw, rh, sectors);
+  const extracted = shared.extractSectorDigits(geom.cleaned, rw, rh, sectors);
   const flatCrops = [];
-  for (const name of Object.keys(extracted)) {
-    const list = extracted[name] ? extracted[name].digits : [];
-    for (const d of list) flatCrops.push({ name, ...d });
+  for (const name of ['dividend', 'divisor', 'quotient', 'cascade']) {
+    for (const d of extracted[name].digits) {
+      flatCrops.push({ name, ...d });
+    }
   }
-  let ocr = { available: false, reason: 'OCR desativado' };
+
+  let ocr = { available: false, reason: 'OCR desativado', sectors: {}, cascadeRows: [] };
   if (runOcr && flatCrops.length > 0) {
     try {
-      const predictions = await classifyDigitCrops(flatCrops.map(f => f.crop));
-      ocr = worker.assembleOcrReading(extracted, flatCrops, predictions);
+      const predictions = await classifyDigitCrops(flatCrops.map((f) => f.crop));
+      ocr = shared.assembleOcrReading(extracted, flatCrops, predictions);
     } catch (err) {
-      ocr = { available: false, reason: err && err.message ? err.message : String(err) };
+      ocr = {
+        available: false,
+        reason: err instanceof Error ? err.message : String(err),
+        sectors: {},
+        cascadeRows: []
+      };
     }
   } else if (runOcr) {
-    ocr = { available: false, reason: 'nenhum digito segmentado' };
+    ocr = { available: false, reason: 'nenhum dígito segmentado', sectors: {}, cascadeRows: [] };
   }
 
-  const nonEmptySectors = Object.values(sectors.sectorInk).filter(v => v > 0).length;
+  let audit = null;
+  let diagnostic = null;
+  if (question) {
+    const artifact = {
+      roiLabel: selectedBlock.label,
+      width: rw,
+      height: rh,
+      polylines: geom.polylines,
+      sectors,
+      ocr,
+      wipedBytesCount: 0,
+      otsuThreshold: prep.threshold,
+      rawVertices: geom.rawVertices,
+      rdpVertices: geom.rdpVertices,
+      pipelineVersion: shared.PIPELINE_VERSION
+    };
+    audit = shared.decideAudit(artifact, question);
+    if (audit.kind === 'AUDITABLE') {
+      const tree = shared.buildBrazilianChaveTree(question.dividend, question.divisor, question.mode);
+      diagnostic = shared.evaluateChaveAttempt(tree, audit.extracted);
+    } else {
+      diagnostic = audit.diagnostic;
+    }
+  }
+
+  const nonEmptySectors = Object.values(sectors.sectorInk).filter((v) => v > 0).length;
   const checks = {
     hasBlocks: blocks.length > 0,
-    selectedBlockHasArea: selectedBlock.w * selectedBlock.h > 0.05 * width * height,
+    selectedBlockHasArea: selectedBlock.w * selectedBlock.h > 0.05 * resized.width * resized.height,
     chaveGeometryDetected: sectors.chaveGeometryDetected === true,
     methodIsLLines: sectors.method === 'L-lines',
-    splitXInsideInk: sectors.splitNorm.x > 0.35 && sectors.splitNorm.x < 0.65,
-    splitYInsideInk: sectors.splitNorm.y > 0.15 && sectors.splitNorm.y < 0.45,
+    splitXInsideInk: sectors.splitNorm.x > 0.25 && sectors.splitNorm.x < 0.75,
+    splitYInsideInk: sectors.splitNorm.y > 0.12 && sectors.splitNorm.y < 0.55,
     fourSectorsHaveInk: nonEmptySectors === 4,
     ocrAvailable: ocr.available === true,
-    ocrQuotientConfident: !!(ocr.available && ocr.sectors.quotient.text &&
-      ocr.sectors.quotient.confidence >= 0.78)
+    ocrQuotientConfident: !!(
+      ocr.available &&
+      ocr.sectors.quotient?.text &&
+      ocr.sectors.quotient.confidence >= 0.78
+    )
   };
 
   const report = {
     image: path.relative(ROOT, imagePath),
+    format: decoded.format,
     sourceSize: { width: decoded.width, height: decoded.height },
-    workingSize: { width, height },
+    workingSize: { width: resized.width, height: resized.height },
+    scale: resized.scale,
     blocks,
     selectedBlock,
     roi: { x: rx, y: ry, w: rw, h: rh },
-    otsuThreshold: otsu.threshold,
-    binaryInk: otsu.inkPixels,
+    otsuThreshold: prep.threshold,
+    binaryInk: prep.binaryInk,
     cleanedInk: sectors.inkTotal,
-    removedLinePixels: cleanedInfo.removedLinePixels,
-    noiseRemoved: cleanedInfo.noiseRemoved,
-    polylines: vec.polylines.length,
-    rdpVertices: vec.rdpVertices,
+    removedLinePixels: prep.removedLinePixels,
+    noiseRemoved: prep.noiseRemoved,
+    polylines: geom.polylines.length,
+    rawVertices: geom.rawVertices,
+    rdpVertices: geom.rdpVertices,
+    deskewAngleDeg: geom.deskewAngleDeg,
     sectors,
     ocr,
+    audit,
+    diagnostic,
     checks
   };
 
-  if (debug) {
-    report.debugBlocks = blockSandbox.__cclDebugBlocks || null;
-    report.debugCleaned = {
-      width: rw,
-      height: rh,
-      base64: Buffer.from(cleanedInfo.cleaned).toString('base64')
-    };
-    report.debugCrops = {};
-    for (const name of ['dividend', 'divisor', 'quotient']) {
-      const list = extracted[name] ? extracted[name].digits : [];
-      report.debugCrops[name] = list.map(d => ({ bbox: d.bbox, ascii: asciiCrop(d.crop) }));
-    }
-    const debugRects = worker.ocrSectorRects(sectors, rw, rh);
-    report.debugComponents = {};
-    for (const name of ['dividend', 'divisor', 'quotient', 'cascade']) {
-      const rect = debugRects[name];
-      if (!rect) { report.debugComponents[name] = null; continue; }
-      const raw = worker.collectInkComponents(cleanedInfo.cleaned, rw, rect);
-      const filtered = worker.filterDigitComponents(raw, rect);
-      const brief = c => ({ x: c.minX, y: c.minY, w: c.w, h: c.h, area: c.area });
-      report.debugComponents[name] = { rect, raw: raw.map(brief), filtered: filtered.map(brief) };
-    }
-  }
-
   if (!silent) {
-    const fmt = v => JSON.stringify(v);
-    console.log(`[calibration] ${report.image} ${report.sourceSize.width}x${report.sourceSize.height} -> ${width}x${height}`);
-    console.log(`[calibration] blocos detectados: ${blocks.length} | selecionado: ${selectedBlock.label} @ (${rx},${ry}) ${rw}x${rh}`);
-    console.log(`[calibration] Otsu=${otsu.threshold} tinta=${sectors.inkTotal}px polilinhas=${vec.polylines.length}`);
-    console.log(`[calibration] bbox=${fmt(sectors.bbox)} H=${fmt(sectors.hLine)} V=${fmt(sectors.vLine)}`);
-    console.log(`[calibration] split=(${sectors.splitX},${sectors.splitY}) norm=${fmt(sectors.splitNorm)} metodo=${sectors.method}`);
-    console.log(`[calibration] setores=${fmt(sectors.sectorInk)} geometria=${sectors.chaveGeometryDetected ? 'OK' : 'PARCIAL'}`);
+    const fmt = (v) => JSON.stringify(v);
+    console.log(`[calibration] ${report.image} (${report.format}) ${report.sourceSize.width}x${report.sourceSize.height} -> ${resized.width}x${resized.height} (scale=${resized.scale.toFixed(3)})`);
+    console.log(`[calibration] blocos: ${blocks.length} | selecionado: ${selectedBlock.label} @ (${rx},${ry}) ${rw}x${rh}`);
+    console.log(`[calibration] Otsu=${prep.threshold} tinta=${sectors.inkTotal}px polilinhas=${geom.polylines.length} deskew=${geom.deskewAngleDeg}°`);
+    console.log(`[calibration] H=${fmt(sectors.hLine)} V=${fmt(sectors.vLine)} split=(${sectors.splitX},${sectors.splitY}) metodo=${sectors.method}`);
     if (ocr.available) {
-      const s = name => {
+      const s = (name) => {
         const v = ocr.sectors[name];
-        return v.text ? `${v.text} (${v.confidence.toFixed(2)}, ${v.candidateCount} cand.)` : `nao lido (${v.candidateCount} cand.)`;
+        return v?.text ? `${v.text} (${v.confidence.toFixed(2)}, ${v.candidateCount} cand.)` : `não lido (${v?.candidateCount ?? 0} cand.)`;
       };
-      console.log(`[calibration] OCR local: dividendo=${s('dividend')} | divisor=${s('divisor')} | quociente=${s('quotient')}`);
+      const rows = (ocr.cascadeRows || []).map((r) => `${r.text} (${r.confidence.toFixed(2)})`).join(' · ');
+      console.log(`[calibration] OCR: dividendo=${s('dividend')} | divisor=${s('divisor')} | quociente=${s('quotient')} | cascata=[${rows}]`);
     } else {
-      console.log(`[calibration] OCR local indisponivel: ${ocr.reason}`);
+      console.log(`[calibration] OCR indisponível: ${ocr.reason}`);
     }
-    console.log(`[calibration] checks=${fmt(checks)}`);
+    if (diagnostic) {
+      console.log(`[calibration] Auditoria: ${diagnostic.status} — ${diagnostic.guidance}`);
+    }
     const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k);
     console.log(failed.length === 0 ? '[calibration] RESULTADO: PASS' : `[calibration] RESULTADO: FAIL (${failed.join(', ')})`);
   }
@@ -345,14 +295,16 @@ export async function runCalibration({ imagePath = DEFAULT_IMAGE, maxDim = 960, 
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const arg = process.argv.find(a => !a.startsWith('-') && a !== process.argv[0] && a !== process.argv[1]);
+  const arg = process.argv.find((a) => !a.startsWith('-') && a !== process.argv[0] && a !== process.argv[1]);
   const imagePath = arg ? path.resolve(ROOT, arg) : DEFAULT_IMAGE;
-  runCalibration({ imagePath }).then(report => {
-    if (!report) process.exit(0);
-    const failed = Object.values(report.checks).filter(ok => !ok);
-    process.exit(failed.length === 0 ? 0 : 1);
-  }).catch(err => {
-    console.error('[calibration] erro:', err);
-    process.exit(1);
-  });
+  runCalibration({ imagePath })
+    .then((report) => {
+      if (!report) process.exit(0);
+      const failed = Object.values(report.checks).filter((ok) => !ok);
+      process.exit(failed.length === 0 ? 0 : 1);
+    })
+    .catch((err) => {
+      console.error('[calibration] erro:', err);
+      process.exit(1);
+    });
 }

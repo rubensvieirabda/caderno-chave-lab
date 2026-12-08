@@ -1,0 +1,276 @@
+import { createRequire } from 'node:module';
+import {
+  PIPELINE_VERSION,
+  buildBrazilianChaveTree,
+  decideAudit,
+  evaluateChaveAttempt,
+  type QuestionDefinition,
+  type VectorArtifact
+} from '../domain';
+import { validateImageMagicBytes } from './magic-bytes';
+import {
+  calibrateChaveWithOpenCv,
+  extractSectorDigits,
+  groupDigitComponents,
+  preprocessAndBinarizeWithOpenCv,
+  resizeRgbaWithOpenCv,
+  type InkComponent
+} from './opencv-pipeline';
+import {
+  assertOpenCvModules,
+  resolveOpenCvModule,
+  type OpenCvNamespace
+} from './opencv-runtime';
+
+let cachedCv: OpenCvNamespace | null = null;
+
+async function getTestOpenCv(): Promise<OpenCvNamespace> {
+  if (cachedCv) return cachedCv;
+  const require = createRequire(import.meta.url);
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const mod = require('@techstark/opencv-js');
+  cachedCv = await resolveOpenCvModule(mod);
+  return cachedCv;
+}
+
+function makeWhiteRgba(w: number, h: number): Uint8ClampedArray {
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  rgba.fill(255);
+  return rgba;
+}
+
+function fillRectRgba(
+  rgba: Uint8ClampedArray,
+  w: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  shade = 20
+): void {
+  for (let y = Math.max(0, y0); y < y1; y++) {
+    for (let x = Math.max(0, x0); x < x1; x++) {
+      const p = (y * w + x) * 4;
+      rgba[p] = shade;
+      rgba[p + 1] = shade;
+      rgba[p + 2] = shade;
+      rgba[p + 3] = 255;
+    }
+  }
+}
+
+describe('Pipeline OpenCV.js e Segmentação (Etapa 3)', () => {
+  it('verifica que todos os módulos OpenCV requeridos existem no build 4.12.0', async () => {
+    const cv = await getTestOpenCv();
+    expect(() => assertOpenCvModules(cv)).not.toThrow();
+    expect(() => assertOpenCvModules({})).toThrow(/Módulos ausentes/);
+  });
+
+  it('valida Magic Bytes aceitando PNG/JPEG reais e bloqueando SVG/HTML', () => {
+    expect(validateImageMagicBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])).valid).toBe(true);
+    expect(validateImageMagicBytes(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])).valid).toBe(true);
+    const svgBytes = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(validateImageMagicBytes(svgBytes).valid).toBe(false);
+  });
+
+  it('remove pautas horizontais, detecta chave em L e mantém imagem vazia sem chave', async () => {
+    const cv = await getTestOpenCv();
+    const w = 240;
+    const h = 240;
+
+    // 1. Imagem vazia -> sem geometria detectada
+    const blank = makeWhiteRgba(w, h);
+    const blankPrep = preprocessAndBinarizeWithOpenCv(cv, blank, w, h);
+    const blankGeom = calibrateChaveWithOpenCv(cv, blankPrep.cleaned, w, h);
+    expect(blankGeom.sectors.chaveGeometryDetected).toBe(false);
+
+    // 2. Chave sintética com pauta fina horizontal + 4 setores populados
+    const sheet = makeWhiteRgba(w, h);
+    // Pauta fina atravessando toda a largura (deve ser removida)
+    fillRectRgba(sheet, w, 0, 120, w, 121, 120);
+    // Haste vertical e horizontal da chave em L
+    fillRectRgba(sheet, w, 118, 25, 122, 85, 15);
+    fillRectRgba(sheet, w, 118, 82, 210, 86, 15);
+    // Blocos simulando dividendo, divisor, quociente e cascata
+    fillRectRgba(sheet, w, 40, 30, 62, 72, 15);
+    fillRectRgba(sheet, w, 72, 30, 96, 72, 15);
+    fillRectRgba(sheet, w, 145, 30, 170, 72, 15);
+    fillRectRgba(sheet, w, 145, 100, 175, 142, 15);
+    fillRectRgba(sheet, w, 45, 130, 75, 175, 15);
+
+    const resized = resizeRgbaWithOpenCv(cv, sheet, w, h, 240);
+    expect(resized.scale).toBe(1);
+    const prep = preprocessAndBinarizeWithOpenCv(cv, resized.rgba, resized.width, resized.height);
+    const geom = calibrateChaveWithOpenCv(cv, prep.cleaned, resized.width, resized.height);
+
+    expect(geom.sectors.chaveGeometryDetected).toBe(true);
+    expect(geom.sectors.method).toBe('L-lines');
+    expect(Math.abs(geom.sectors.splitX - 120)).toBeLessThanOrEqual(6);
+    expect(Math.abs(geom.sectors.splitY - 84)).toBeLessThanOrEqual(6);
+
+    const extracted = extractSectorDigits(geom.cleaned, resized.width, resized.height, geom.sectors);
+    expect(extracted.dividend.digits).toHaveLength(2);
+    expect(extracted.divisor.digits).toHaveLength(1);
+    expect(extracted.quotient.digits).toHaveLength(1);
+    expect(extracted.cascade.digits).toHaveLength(1);
+  });
+
+  it('separa dígitos próximos lado a lado (9 e 6) mas une metades verticais quebradas (3)', () => {
+    const comp9: InkComponent = { id: 0, minX: 119, minY: 31, maxX: 183, maxY: 201, w: 65, h: 171, area: 1021, pixels: [] };
+    const comp6: InkComponent = { id: 1, minX: 181, minY: 44, maxX: 264, maxY: 198, w: 84, h: 155, area: 1123, pixels: [] };
+    const separated = groupDigitComponents([comp9, comp6]);
+    expect(separated).toHaveLength(2);
+
+    const top3: InkComponent = { id: 0, minX: 300, minY: 72, maxX: 345, maxY: 117, w: 46, h: 46, area: 400, pixels: [] };
+    const bot3: InkComponent = { id: 1, minX: 305, minY: 108, maxX: 367, maxY: 152, w: 63, h: 45, area: 450, pixels: [] };
+    const merged = groupDigitComponents([top3, bot3]);
+    expect(merged).toHaveLength(1);
+  });
+
+  it('cobre auditoria ponta a ponta: ERRO_NO_ALGORITMO, LEITURA_INCONCLUSIVA, FALHA_TECNICA e resubmissao isolada', () => {
+    const q1: QuestionDefinition = {
+      id: 'N1-Q01',
+      level_id: 1,
+      mode: 'euclidean',
+      dividend: '84',
+      divisor: '2',
+      traps: []
+    };
+    const q2: QuestionDefinition = {
+      id: 'N1-Q02',
+      level_id: 1,
+      mode: 'euclidean',
+      dividend: '96',
+      divisor: '3',
+      traps: []
+    };
+
+    const dummyDigit = (digit: number, confidence: number) => ({
+      digit,
+      confidence,
+      bbox: { x: 10, y: 10, w: 12, h: 20 }
+    });
+
+    const sectorReading = (text: string, confidence: number) => ({
+      rect: { x0: 0, y0: 0, x1: 100, y1: 100 },
+      candidateCount: text.length,
+      digits: text.split('').map((ch) => dummyDigit(Number(ch), confidence)),
+      text,
+      confidence
+    });
+
+    const makeArtifact = (overrides: Partial<VectorArtifact> = {}): VectorArtifact => ({
+      roiLabel: 'Bloco #1',
+      width: 400,
+      height: 300,
+      polylines: [],
+      sectors: {
+        bbox: { x: 20, y: 20, w: 340, h: 250 },
+        hLine: { y: 80, x0: 180, x1: 320, len: 140 },
+        vLine: { x: 180, y0: 25, y1: 110, len: 85 },
+        splitX: 180,
+        splitY: 80,
+        splitNorm: { x: 0.45, y: 0.27 },
+        method: 'L-lines',
+        chaveGeometryDetected: true,
+        geometryConfidence: 0.9,
+        counts: { dividend: 2, divisor: 1, quotient: 2, cascade: 5 },
+        inkTotal: 4200,
+        sectorInk: { dividend: 1000, divisor: 500, quotient: 900, cascade: 1800 }
+      },
+      ocr: {
+        available: true,
+        model: 'mnist-digits.onnx',
+        modelVersion: 'mnist-mlp-v1',
+        preprocessingVersion: 'otsu-mild-smooth-v2',
+        sectors: {
+          dividend: sectorReading('84', 0.96),
+          divisor: sectorReading('2', 0.99),
+          quotient: sectorReading('42', 0.95),
+          cascade: sectorReading('80440', 0.96)
+        },
+        cascadeRows: [
+          { text: '8', confidence: 0.93, digits: [dummyDigit(8, 0.93)] },
+          { text: '04', confidence: 0.97, digits: [dummyDigit(0, 0.97), dummyDigit(4, 0.97)] },
+          { text: '4', confidence: 0.98, digits: [dummyDigit(4, 0.98)] },
+          { text: '0', confidence: 0.99, digits: [dummyDigit(0, 0.99)] }
+        ]
+      },
+      wipedBytesCount: 480000,
+      otsuThreshold: 140,
+      rawVertices: 200,
+      rdpVertices: 90,
+      pipelineVersion: PIPELINE_VERSION,
+      ...overrides
+    });
+
+    // 1. Calculo legivel com erro no algoritmo (quociente errado 41)
+    const wrongQuotientArtifact = makeArtifact({
+      ocr: {
+        available: true,
+        model: 'mnist-digits.onnx',
+        modelVersion: 'mnist-mlp-v1',
+        preprocessingVersion: 'otsu-mild-smooth-v2',
+        sectors: {
+          dividend: sectorReading('84', 0.96),
+          divisor: sectorReading('2', 0.99),
+          quotient: sectorReading('41', 0.94),
+          cascade: sectorReading('80440', 0.96)
+        },
+        cascadeRows: [
+          { text: '8', confidence: 0.93, digits: [dummyDigit(8, 0.93)] },
+          { text: '04', confidence: 0.97, digits: [dummyDigit(0, 0.97), dummyDigit(4, 0.97)] },
+          { text: '4', confidence: 0.98, digits: [dummyDigit(4, 0.98)] },
+          { text: '0', confidence: 0.99, digits: [dummyDigit(0, 0.99)] }
+        ]
+      }
+    });
+    const wrongDecision = decideAudit(wrongQuotientArtifact, q1);
+    expect(wrongDecision.kind).toBe('AUDITABLE');
+    if (wrongDecision.kind === 'AUDITABLE') {
+      const diag = evaluateChaveAttempt(buildBrazilianChaveTree('84', '2', 'euclidean'), wrongDecision.extracted);
+      expect(diag.status).toBe('ERRO_NO_ALGORITMO');
+    }
+
+    // 2. Chave ausente / pagina em branco -> LEITURA_INCONCLUSIVA
+    const blankDecision = decideAudit(
+      makeArtifact({
+        sectors: {
+          ...makeArtifact().sectors,
+          chaveGeometryDetected: false,
+          method: 'fallback'
+        }
+      }),
+      q1
+    );
+    expect(blankDecision.kind).toBe('INCONCLUSIVE');
+    if (blankDecision.kind === 'INCONCLUSIVE') {
+      expect(blankDecision.diagnostic.status).toBe('LEITURA_INCONCLUSIVA');
+    }
+
+    // 3. Falha tecnica no worker -> FALHA_TECNICA
+    const techDecision = decideAudit(
+      makeArtifact({ technicalError: 'Runtime ONNX abortado em processamento local.' }),
+      q1
+    );
+    expect(techDecision.kind).toBe('TECHNICAL_FAILURE');
+    if (techDecision.kind === 'TECHNICAL_FAILURE') {
+      expect(techDecision.diagnostic.status).toBe('FALHA_TECNICA');
+    }
+
+    // 4. Resubmissao de 84/2=42 em q1 (CHAVE_COMPLETA) e em q2 (ERRO_NO_ALGORITMO) sem contaminacao
+    const matchArtifact = makeArtifact();
+    const dec1 = decideAudit(matchArtifact, q1);
+    const dec2 = decideAudit(matchArtifact, q2);
+    expect(dec1.kind).toBe('AUDITABLE');
+    expect(dec2.kind).toBe('AUDITABLE');
+    if (dec1.kind === 'AUDITABLE' && dec2.kind === 'AUDITABLE') {
+      expect(evaluateChaveAttempt(buildBrazilianChaveTree('84', '2', 'euclidean'), dec1.extracted).status).toBe(
+        'CHAVE_COMPLETA'
+      );
+      expect(evaluateChaveAttempt(buildBrazilianChaveTree('96', '3', 'euclidean'), dec2.extracted).status).toBe(
+        'ERRO_NO_ALGORITMO'
+      );
+    }
+  });
+});
