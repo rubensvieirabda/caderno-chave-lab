@@ -1,5 +1,8 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
+import { DateTime } from 'luxon';
 import { CatalogService, SessionStoreService } from '../../data';
 import type { AttemptRecord, AuditableStatus } from '../../domain/models';
 import { HlmBadgeDirective } from '../../ui/helm/hlm-badge.directive';
@@ -12,7 +15,7 @@ type HistoryFilter = 'all' | AuditableStatus;
 @Component({
   selector: 'ccl-history-page',
   standalone: true,
-  imports: [RouterLink, HlmBadgeDirective, HlmButtonDirective, HlmCardDirective],
+  imports: [RouterLink, MatSnackBarModule, HlmBadgeDirective, HlmButtonDirective, HlmCardDirective],
   template: `
     <section class="space-y-5" aria-labelledby="history-heading">
       <div hlmCard class="space-y-4">
@@ -25,6 +28,16 @@ type HistoryFilter = 'all' | AuditableStatus;
             </p>
           </div>
           <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              size="sm"
+              data-testid="history-copy-json"
+              (click)="copyJson()"
+            >
+              Copiar JSON
+            </button>
             <button
               type="button"
               hlmBtn
@@ -136,6 +149,8 @@ export class HistoryPageComponent implements OnInit {
   protected readonly Math = Math;
   private readonly sessionStore = inject(SessionStoreService);
   private readonly catalog = inject(CatalogService);
+  private readonly clipboard = inject(Clipboard);
+  private readonly snackBar = inject(MatSnackBar);
 
   readonly attempts = this.sessionStore.attempts;
   readonly sessionToken = this.sessionStore.sessionToken;
@@ -182,22 +197,30 @@ export class HistoryPageComponent implements OnInit {
   }
 
   formatTimestamp(iso: string): string {
-    try {
-      return new Intl.DateTimeFormat('pt-BR', {
-        dateStyle: 'short',
-        timeStyle: 'short'
-      }).format(new Date(iso));
-    } catch {
-      return iso;
-    }
+    const dt = DateTime.fromISO(iso).setLocale('pt-BR');
+    if (!dt.isValid) return iso;
+    const formatted = dt.toLocaleString(DateTime.DATETIME_SHORT);
+    const relative = dt.toRelative();
+    return relative ? `${formatted} (${relative})` : formatted;
   }
 
   statusMeta(status: AuditableStatus) {
     return getStatusMeta(status);
   }
 
+  copyJson(): void {
+    const ok = this.clipboard.copy(this.sessionStore.buildExportPayload());
+    const msg = ok
+      ? 'JSON da sessão copiado para a área de transferência.'
+      : 'Não foi possível copiar o JSON neste navegador.';
+    this.exportMessage.set(msg);
+    this.snackBar.open(msg, 'Fechar', { duration: 2800 });
+  }
+
   exportJson(): void {
     const filename = this.sessionStore.exportSessionJson();
-    this.exportMessage.set(`Exportação concluída: ${filename}`);
+    const msg = `Exportação concluída: ${filename}`;
+    this.exportMessage.set(msg);
+    this.snackBar.open(msg, 'Fechar', { duration: 2800 });
   }
 }

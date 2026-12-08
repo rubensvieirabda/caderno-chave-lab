@@ -1,4 +1,6 @@
-import { Component, input, output } from '@angular/core';
+import { Clipboard } from '@angular/cdk/clipboard';
+import { Component, inject, input, output } from '@angular/core';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RouterLink } from '@angular/router';
 import type { RecordAttemptOutcome } from '../../data/session-store.service';
 import type {
@@ -15,7 +17,7 @@ import { getStatusMeta } from '../../ui/status-meta';
 @Component({
   selector: 'ccl-diagnostic-panel',
   standalone: true,
-  imports: [RouterLink, HlmBadgeDirective, HlmButtonDirective, HlmCardDirective],
+  imports: [RouterLink, MatSnackBarModule, HlmBadgeDirective, HlmButtonDirective, HlmCardDirective],
   template: `
     @if (diagnostic(); as diag) {
       <div class="space-y-4" data-testid="diagnostic-panel">
@@ -244,6 +246,16 @@ import { getStatusMeta } from '../../ui/status-meta';
               <button type="button" hlmBtn variant="outline" size="sm" (click)="inspectCalibration.emit()">
                 Inspecionar na Lente (Foto + OCR)
               </button>
+              <button
+                type="button"
+                hlmBtn
+                variant="outline"
+                size="sm"
+                data-testid="copy-diagnostic-btn"
+                (click)="copySummary(diag)"
+              >
+                Copiar leitura
+              </button>
             }
             @if (diag.status === 'FALHA_TECNICA') {
               <button type="button" hlmBtn variant="default" size="sm" (click)="retryWorker.emit()">
@@ -269,6 +281,8 @@ import { getStatusMeta } from '../../ui/status-meta';
 })
 export class DiagnosticPanelComponent {
   protected readonly Math = Math;
+  private readonly clipboard = inject(Clipboard);
+  private readonly snackBar = inject(MatSnackBar);
 
   readonly diagnostic = input<DiagnosticResult | null>(null);
   readonly tree = input<ExpectedChaveTree | null>(null);
@@ -297,5 +311,30 @@ export class DiagnosticPanelComponent {
 
   statusMeta(status: DiagnosticResult['status']) {
     return getStatusMeta(status);
+  }
+
+  copySummary(diag: DiagnosticResult): void {
+    const ext = this.extracted() ?? this.provisionalExtracted();
+    const lines: string[] = [`[${diag.status}] ${diag.title}`];
+    if (ext) {
+      lines.push(
+        `Operação: ${ext.dividend || '?'} ÷ ${ext.divisor || '?'} = ${ext.quotient || '?'} (resto ${ext.finalRemainder || '?'})`
+      );
+      if (ext.cascadeSteps.length > 0) {
+        lines.push(
+          `Cascata: ${ext.cascadeSteps.map((s) => `${s.partialDividend}/${s.partialRemainder}`).join(' · ')}`
+        );
+      }
+    }
+    const plan = this.handwritingPlan();
+    if (plan.length > 0) {
+      lines.push('Plano de escrita:', ...plan.map((tip) => `- ${tip}`));
+    }
+    const copied = this.clipboard.copy(lines.join('\n'));
+    this.snackBar.open(
+      copied ? 'Leitura copiada para a área de transferência.' : 'Não foi possível copiar a leitura.',
+      'Fechar',
+      { duration: 2800 }
+    );
   }
 }

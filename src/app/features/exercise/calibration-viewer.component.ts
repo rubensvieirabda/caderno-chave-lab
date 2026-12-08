@@ -1,4 +1,5 @@
 import { Component, ElementRef, computed, effect, input, signal, viewChild } from '@angular/core';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { OCR_ACCEPT_CONFIDENCE } from '../../domain/chave-engine';
 import type { SectorCalibration, VectorArtifact } from '../../domain/models';
 import { HlmBadgeDirective } from '../../ui/helm/hlm-badge.directive';
@@ -29,7 +30,7 @@ const SECTOR_LABELS: Record<'dividend' | 'divisor' | 'quotient' | 'cascade', str
 @Component({
   selector: 'ccl-calibration-viewer',
   standalone: true,
-  imports: [HlmBadgeDirective, HlmButtonDirective, HlmCardDirective],
+  imports: [MatTooltipModule, HlmBadgeDirective, HlmButtonDirective, HlmCardDirective],
   template: `
     @if (artifact(); as art) {
       <div class="space-y-4" data-testid="calibration-viewer">
@@ -59,6 +60,7 @@ const SECTOR_LABELS: Record<'dividend' | 'divisor' | 'quotient' | 'cascade', str
                 type="button"
                 hlmBtn
                 size="sm"
+                matTooltip="Sobrepõe vetores OpenCV e dígitos OCR na foto original"
                 [variant]="effectiveLayer() === 'lens' ? 'default' : 'outline'"
                 (click)="layerMode.set('lens')"
               >
@@ -69,6 +71,7 @@ const SECTOR_LABELS: Record<'dividend' | 'divisor' | 'quotient' | 'cascade', str
               type="button"
               hlmBtn
               size="sm"
+              matTooltip="Exibe somente os contornos e caixas vetoriais extraídos"
               [variant]="effectiveLayer() === 'vector' ? 'default' : 'outline'"
               (click)="layerMode.set('vector')"
             >

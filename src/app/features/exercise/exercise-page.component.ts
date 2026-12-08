@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import {
   Component,
   ElementRef,
@@ -11,6 +12,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { BrnProgressImports } from '@spartan-ng/brain/progress';
 import { map } from 'rxjs';
 import { CatalogService, SessionStoreService, type RecordAttemptOutcome } from '../../data';
 import {
@@ -114,6 +116,7 @@ function cropRgbaRect(
   standalone: true,
   imports: [
     RouterLink,
+    BrnProgressImports,
     HlmBadgeDirective,
     HlmButtonDirective,
     HlmCardDirective,
@@ -287,19 +290,16 @@ function cropRgbaRect(
                 </div>
               }
 
-              <div
-                role="progressbar"
+              <brn-progress
                 aria-label="Progresso do processamento local"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                [attr.aria-valuenow]="workerState().percent"
-                class="w-full h-3 rounded bg-[var(--muted)] overflow-hidden border border-[var(--border-tech)]"
+                [value]="workerState().percent"
+                [max]="100"
+                class="block w-full h-3 rounded bg-[var(--muted)] overflow-hidden border border-[var(--border-tech)]"
               >
-                <div
-                  class="h-full bg-[var(--accent)] transition-all duration-200"
-                  [style.width.%]="workerState().percent"
-                ></div>
-              </div>
+                <brn-progress-indicator
+                  class="block h-full bg-[var(--accent)] transition-all duration-200"
+                ></brn-progress-indicator>
+              </brn-progress>
 
               <div class="max-h-40 overflow-y-auto rounded bg-[var(--muted)] p-3 text-[11px] font-mono space-y-1 border border-[var(--border-tech)]">
                 @for (line of workerState().logs; track $index) {
@@ -417,6 +417,7 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
   protected readonly catalog = inject(CatalogService);
   private readonly sessionStore = inject(SessionStoreService);
   private readonly visionWorker = inject(VisionWorkerService);
+  private readonly liveAnnouncer = inject(LiveAnnouncer);
   private readonly route = inject(ActivatedRoute);
 
   private readonly capturePanel = viewChild(CapturePanelComponent);
@@ -696,6 +697,7 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
         this.provisionalDiagnostic.set(null);
         this.handwritingPlan.set([]);
         this.diagnostic.set(diag);
+        void this.liveAnnouncer.announce(`Auditoria concluída: ${diag.title}`);
 
         if (
           diag.status === 'CHAVE_COMPLETA' ||
@@ -726,6 +728,7 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
         this.handwritingPlan.set(decision.handwritingPlan ?? []);
         this.diagnostic.set(decision.diagnostic);
         this.saveOutcome.set(null);
+        void this.liveAnnouncer.announce(`Auditoria concluída: ${decision.diagnostic.title}`);
       }
 
       this.stage.set('diagnostico');

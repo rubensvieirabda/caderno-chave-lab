@@ -1,9 +1,11 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AppComponent } from './app';
 import { routes } from './app.routes';
 import { CatalogPageComponent } from './features/catalog/catalog-page.component';
 import { CalibrationViewerComponent } from './features/exercise/calibration-viewer.component';
+import { HistoryPageComponent } from './features/history/history-page.component';
 import type { VectorArtifact } from './domain/models';
 import { THEME_STORAGE_KEY } from './ui/tokens/theme.service';
 
@@ -104,5 +106,22 @@ describe('AppComponent (Etapa 1)', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="lens-selected-digit"]')?.textContent).toContain('Dividendo');
     expect(el.querySelector('[data-testid="lens-selected-digit"]')?.textContent).toContain('94%');
+  });
+
+  it('usa Luxon para datas e CDK Clipboard para copiar JSON no histórico', () => {
+    const fixture = TestBed.createComponent(HistoryPageComponent);
+    const clipboard = TestBed.inject(Clipboard);
+    const copySpy = vi.spyOn(clipboard, 'copy').mockReturnValue(true);
+
+    fixture.detectChanges();
+    const formatted = fixture.componentInstance.formatTimestamp('2026-12-08T12:00:00.000Z');
+    expect(formatted).toMatch(/\d{2}\/\d{2}\/2026/);
+
+    const copyBtn = fixture.nativeElement.querySelector('[data-testid="history-copy-json"]') as HTMLButtonElement | null;
+    expect(copyBtn).toBeTruthy();
+    copyBtn?.click();
+    fixture.detectChanges();
+    expect(copySpy).toHaveBeenCalledTimes(1);
+    copySpy.mockRestore();
   });
 });
