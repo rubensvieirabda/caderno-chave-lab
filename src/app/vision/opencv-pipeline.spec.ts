@@ -11,6 +11,11 @@ import {
 } from '../domain';
 import { detectInkBlocks } from './ink-blocks';
 import { validateImageMagicBytes } from './magic-bytes';
+import {
+  analyzePaperCapture,
+  enhanceNotebookPhotoWithOpenCv,
+  enhanceNotebookRgbaFast
+} from './notebook-enhancer';
 import { fuseSingleSector } from './tesseract-ocr.service';
 import {
   calibrateChaveWithOpenCv,
@@ -419,4 +424,72 @@ describe('Pipeline OpenCV.js e Segmentação (Etapa 3)', () => {
     expect(verifyEuclideanIdentityWithMathJs('145', '5', '29', '0')).toBe(true);
     expect(verifyEuclideanIdentityWithMathJs('145', '5', '28', '0')).toBe(false);
   });
+
+  it('detecta foto de caderno pautado/sombreado, equilibra iluminação e preserva entradas digitais limpas', async () => {
+    const cv = await getTestOpenCv();
+    const w = 220;
+    const h = 220;
+
+    // 1. Entrada limpa digital -> nao aplica filtro pesado
+    const clean = makeWhiteRgba(w, h);
+    fillRectRgba(clean, w, 90, 40, 120, 100, 15);
+    const cleanAnalysis = analyzePaperCapture(clean, w, h);
+    expect(cleanAnalysis.detectedKind).toBe('clean_digital');
+    const cleanEnhanced = enhanceNotebookPhotoWithOpenCv(cv, clean, w, h);
+    expect(cleanEnhanced.report.applied).toBe(false);
+
+    // 2. Foto real simulada de caderno com gradiente de sombra + papel amarelado + pautas azul-claro + chave escura
+    const notebook = makeWhiteRgba(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        // Sombra diagonal forte (lado esquerdo 230, lado direito 125) com leve tom amarelado
+        const base = Math.round(230 - (x / w) * 105);
+        const p = (y * w + x) * 4;
+        notebook[p] = Math.min(255, base + 6);
+        notebook[p + 1] = base;
+        notebook[p + 2] = Math.max(0, base - 10);
+        notebook[p + 3] = 255;
+      }
+    }
+    // Pautas azul-claro pastel a cada 24 px
+    for (let y = 24; y < h; y += 24) {
+      for (let x = 0; x < w; x++) {
+        const p = (y * w + x) * 4;
+        notebook[p] = 184;
+        notebook[p + 1] = 204;
+        notebook[p + 2] = 226;
+        notebook[p + 3] = 255;
+      }
+    }
+    // Chave em L e blocos de tinta escura (caneta)
+    fillRectRgba(notebook, w, 108, 25, 112, 85, 22);
+    fillRectRgba(notebook, w, 108, 82, 196, 86, 22);
+    fillRectRgba(notebook, w, 40, 32, 80, 72, 22);
+    fillRectRgba(notebook, w, 132, 32, 162, 72, 22);
+    fillRectRgba(notebook, w, 132, 100, 168, 142, 22);
+    fillRectRgba(notebook, w, 45, 120, 82, 165, 22);
+
+    const nbAnalysis = analyzePaperCapture(notebook, w, h);
+    expect(nbAnalysis.detectedKind).toBe('notebook_photo');
+    expect(nbAnalysis.illuminationSpread).toBeGreaterThanOrEqual(40);
+
+    const enhanced = enhanceNotebookPhotoWithOpenCv(cv, notebook, w, h);
+    expect(enhanced.report.applied).toBe(true);
+    expect(enhanced.report.pastelLinePixelsSuppressed).toBeGreaterThan(0);
+
+    // Após o equilíbrio de iluminação, o papel sombreado fica próximo do branco limpo
+    const afterAnalysis = analyzePaperCapture(enhanced.rgba, w, h);
+    expect(afterAnalysis.illuminationSpread).toBeLessThan(nbAnalysis.illuminationSpread);
+
+    // Pipeline completo lê a chave em L na imagem tratada
+    const prep = preprocessAndBinarizeWithOpenCv(cv, enhanced.rgba, w, h);
+    const geom = calibrateChaveWithOpenCv(cv, prep.cleaned, w, h);
+    expect(geom.sectors.chaveGeometryDetected).toBe(true);
+    expect(geom.sectors.method).toBe('L-lines');
+
+    // Versão rápida JS (usada pela prévia da Lente e Tesseract) também reduz a variação de luz
+    const fast = enhanceNotebookRgbaFast(notebook, w, h);
+    expect(fast.report.applied).toBe(true);
+    expect(analyzePaperCapture(fast.rgba, w, h).illuminationSpread).toBeLessThan(nbAnalysis.illuminationSpread);
+  }, 15_000);
 });

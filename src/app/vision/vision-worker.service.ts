@@ -1,7 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
 import type { VectorArtifact } from '../domain/models';
-import { TesseractOcrService } from './tesseract-ocr.service';
+import { enhanceNotebookRgbaFast } from './notebook-enhancer';
+import { TesseractOcrService, needsTesseractRefinement } from './tesseract-ocr.service';
 import type { VisionWorkerResponse, WorkerStage } from './worker-protocol';
 
 export interface VisionRunInput {
@@ -106,16 +107,27 @@ export class VisionWorkerService {
             otsuThreshold: msg.payload.otsuThreshold,
             rawVertices: msg.payload.rawVertices,
             rdpVertices: msg.payload.rdpVertices,
-            pipelineVersion: msg.payload.pipelineVersion
+            pipelineVersion: msg.payload.pipelineVersion,
+            enhancement: msg.payload.enhancement
           };
+          const useEnhancedForTess =
+            needsTesseractRefinement(baseArtifact) && baseArtifact.enhancement?.applied === true;
+          const tessRgba = useEnhancedForTess
+            ? enhanceNotebookRgbaFast(input.rgba, input.width, input.height).rgba
+            : input.rgba;
           void this.tesseractOcr
-            .enhanceArtifact(baseArtifact, input.rgba, assetBase, (logLine) => {
+            .enhanceArtifact(baseArtifact, tessRgba, assetBase, (logLine) => {
               this.state.update((s) => ({
                 ...s,
                 percent: Math.max(s.percent, 92),
                 stage: 'OCR',
                 logs: [...s.logs, logLine]
               }));
+            })
+            .finally(() => {
+              if (useEnhancedForTess && tessRgba !== input.rgba) {
+                tessRgba.fill(0);
+              }
             })
             .then((finalArtifact) => {
               if (this.activeRunId !== runId) {

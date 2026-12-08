@@ -124,6 +124,16 @@ export interface SectorCalibration {
   splitNorm: { x: number; y: number };
 }
 
+export interface NotebookEnhancementReport {
+  applied: boolean;
+  detectedKind: 'notebook_photo' | 'clean_digital';
+  illuminationSpread: number;
+  medianPaperLuma: number;
+  paperChroma: number;
+  pastelLinePixelsSuppressed: number;
+  stepsApplied: string[];
+}
+
 export interface VectorArtifact {
   roiLabel: string;
   width: number;
@@ -136,6 +146,7 @@ export interface VectorArtifact {
   rawVertices: number;
   rdpVertices: number;
   pipelineVersion?: string;
+  enhancement?: NotebookEnhancementReport;
   technicalError?: string;
 }
 

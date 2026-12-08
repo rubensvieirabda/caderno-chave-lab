@@ -5,9 +5,10 @@ import type { SectorCalibration, VectorArtifact } from '../../domain/models';
 import { HlmBadgeDirective } from '../../ui/helm/hlm-badge.directive';
 import { HlmButtonDirective } from '../../ui/helm/hlm-button.directive';
 import { HlmCardDirective } from '../../ui/helm/hlm-card.directive';
+import { enhanceNotebookRgbaFast } from '../../vision/notebook-enhancer';
 
 type SectorFilter = 'all' | 'dividend' | 'divisor' | 'quotient' | 'cascade';
-type LensLayer = 'lens' | 'vector' | 'photo';
+type LensLayer = 'lens' | 'enhanced' | 'vector' | 'photo';
 
 interface InspectedDigitBox {
   x: number;
@@ -45,12 +46,24 @@ const SECTOR_LABELS: Record<'dividend' | 'divisor' | 'quotient' | 'cascade', str
             </p>
           </div>
 
-          <span
-            hlmBadge
-            [variant]="art.sectors.chaveGeometryDetected ? 'success' : 'warning'"
-          >
-            {{ art.sectors.chaveGeometryDetected ? 'Chave em L detectada (' + art.sectors.method + ')' : 'Chave em L incerta' }}
-          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            @if (art.enhancement?.applied) {
+              <span
+                hlmBadge
+                variant="accent"
+                data-testid="notebook-enhancement-badge"
+                [matTooltip]="'Pré-tratamento automático: ' + art.enhancement!.stepsApplied.join(', ')"
+              >
+                Filtro Caderno Ativo
+              </span>
+            }
+            <span
+              hlmBadge
+              [variant]="art.sectors.chaveGeometryDetected ? 'success' : 'warning'"
+            >
+              {{ art.sectors.chaveGeometryDetected ? 'Chave em L detectada (' + art.sectors.method + ')' : 'Chave em L incerta' }}
+            </span>
+          </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -65,6 +78,16 @@ const SECTOR_LABELS: Record<'dividend' | 'divisor' | 'quotient' | 'cascade', str
                 (click)="layerMode.set('lens')"
               >
                 Lente (Foto + OCR)
+              </button>
+              <button
+                type="button"
+                hlmBtn
+                size="sm"
+                matTooltip="Mostra a folha após equilíbrio de iluminação e atenuação de pautas coloridas"
+                [variant]="effectiveLayer() === 'enhanced' ? 'default' : 'outline'"
+                (click)="layerMode.set('enhanced')"
+              >
+                Foto Tratada
               </button>
             }
             <button
@@ -344,7 +367,11 @@ export class CalibrationViewerComponent {
       canvas.height = art.height;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), art.width, art.height), 0, 0);
+      const pixels =
+        layer === 'enhanced'
+          ? enhanceNotebookRgbaFast(rgba, art.width, art.height).rgba
+          : rgba;
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), art.width, art.height), 0, 0);
     });
   }
 

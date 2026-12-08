@@ -4,6 +4,7 @@ import * as ort from 'onnxruntime-web';
 import { PIPELINE_VERSION } from '../domain/chave-engine';
 import type { OcrReading } from '../domain/models';
 import { validateImageMagicBytes } from './magic-bytes';
+import { enhanceNotebookPhotoWithOpenCv } from './notebook-enhancer';
 import {
   assembleOcrReading,
   calibrateChaveWithOpenCv,
@@ -57,6 +58,7 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
   const { runId, rawBytesBuffer, rgbaBuffer, width, height, roiLabel, assetBase } = req;
   const rawBytes = new Uint8Array(rawBytesBuffer);
   const rgba = new Uint8ClampedArray(rgbaBuffer);
+  let enhancedBuffer: Uint8ClampedArray | null = null;
   let cleanedBuffer: Uint8Array | null = null;
   let deskewedBuffer: Uint8Array | null = null;
   const flatCropsToWipe: Float32Array[] = [];
@@ -65,10 +67,12 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
     const total =
       rawBytes.byteLength +
       rgba.byteLength +
+      (enhancedBuffer && enhancedBuffer !== rgba ? enhancedBuffer.byteLength : 0) +
       (cleanedBuffer?.byteLength ?? 0) +
       (deskewedBuffer?.byteLength ?? 0);
     rawBytes.fill(0);
     rgba.fill(0);
+    if (enhancedBuffer && enhancedBuffer !== rgba) enhancedBuffer.fill(0);
     cleanedBuffer?.fill(0);
     deskewedBuffer?.fill(0);
     for (const crop of flatCropsToWipe) crop.fill(0);
@@ -134,10 +138,25 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
       return;
     }
 
+    const enhanced = enhanceNotebookPhotoWithOpenCv(cv, rgba, width, height);
+    enhancedBuffer = enhanced.rgba;
+    const workingRgba = enhanced.rgba;
+
+    post({
+      type: 'progress',
+      runId,
+      percent: 38,
+      stage: 'ENH',
+      log: enhanced.report.applied
+        ? `[ENH] Caderno/bloco manuscrito detectado (variação de luz=${enhanced.report.illuminationSpread}, fundo=${enhanced.report.medianPaperLuma}, pautas pastel=${enhanced.report.pastelLinePixelsSuppressed}px). Aplicado: ${enhanced.report.stepsApplied.join(', ')}.`
+        : `[ENH] Entrada limpa/digital detectada (variação=${enhanced.report.illuminationSpread}, fundo=${enhanced.report.medianPaperLuma}); preservando nitidez original.`
+    });
+
     const runVisionPass = async (
-      prepFn: (c: OpenCvNamespace, buf: Uint8ClampedArray, w: number, h: number) => OpenCvPreprocessResult
+      prepFn: (c: OpenCvNamespace, buf: Uint8ClampedArray, w: number, h: number) => OpenCvPreprocessResult,
+      sourceRgba: Uint8ClampedArray
     ): Promise<{ preprocessed: OpenCvPreprocessResult; geometry: OpenCvGeometryResult; ocr: OcrReading }> => {
-      const preprocessed = prepFn(cv, rgba, width, height);
+      const preprocessed = prepFn(cv, sourceRgba, width, height);
       cleanedBuffer?.fill(0);
       cleanedBuffer = preprocessed.cleaned;
 
@@ -213,7 +232,7 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
       log: `[ROI] Normalizando iluminação e removendo pautas em ${roiLabel}...`
     });
 
-    const primaryPass = await runVisionPass(preprocessAndBinarizeWithOpenCv);
+    const primaryPass = await runVisionPass(preprocessAndBinarizeWithOpenCv, workingRgba);
 
     if (cancelledRunIds.has(runId)) {
       const wiped = wipeBuffers();
@@ -233,13 +252,20 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
       post({
         type: 'progress',
         runId,
-        percent: 78,
+        percent: 74,
         stage: 'OCR',
         log: '[CV] Sombra ou contraste irregular detectado; tentando 2ª passagem adaptativa OpenCV...'
       });
-      const adaptivePass = await runVisionPass(preprocessAdaptiveWithOpenCv);
-      chosenPass = pickBetterVisionPass(primaryPass, adaptivePass);
-      usedAdaptiveFallback = chosenPass === adaptivePass;
+      const adaptiveEnhanced = await runVisionPass(preprocessAdaptiveWithOpenCv, workingRgba);
+      chosenPass = pickBetterVisionPass(primaryPass, adaptiveEnhanced);
+      if (
+        enhanced.report.applied &&
+        shouldRetryAdaptivePass(chosenPass.geometry.sectors, chosenPass.ocr)
+      ) {
+        const adaptiveRaw = await runVisionPass(preprocessAdaptiveWithOpenCv, rgba);
+        chosenPass = pickBetterVisionPass(chosenPass, adaptiveRaw);
+      }
+      usedAdaptiveFallback = chosenPass !== primaryPass;
     }
 
     const prep = chosenPass.preprocessed;
@@ -278,7 +304,8 @@ self.onmessage = async (event: MessageEvent<VisionWorkerRequest>) => {
         rawVertices: geom.rawVertices,
         rdpVertices: geom.rdpVertices,
         pipelineVersion: PIPELINE_VERSION,
-        opencvVersion: OPENCV_BUILD_VERSION
+        opencvVersion: OPENCV_BUILD_VERSION,
+        enhancement: enhanced.report
       }
     });
   } catch (err) {

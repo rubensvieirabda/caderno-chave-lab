@@ -135,7 +135,10 @@ import { getStatusMeta } from '../../ui/status-meta';
                   data-testid="inconclusive-telemetry"
                 >
                   <p>
-                    <strong>Recorte:</strong> {{ art.roiLabel }} ({{ art.width }}×{{ art.height }} px) · Otsu={{ art.otsuThreshold }}
+                    <strong>Recorte:</strong> {{ art.roiLabel }} ({{ art.width }}×{{ art.height }} px) · Limiar={{ art.otsuThreshold }}
+                    @if (art.enhancement?.applied) {
+                      · <strong>Pré-tratamento:</strong> {{ art.enhancement!.stepsApplied.join(', ') }}
+                    }
                   </p>
                   <p>
                     <strong>Geometria:</strong>

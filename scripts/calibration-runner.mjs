@@ -35,6 +35,7 @@ export async function loadSharedPipeline() {
           contents: `
             export * from './src/app/vision/magic-bytes.ts';
             export * from './src/app/vision/ink-blocks.ts';
+            export * from './src/app/vision/notebook-enhancer.ts';
             export * from './src/app/vision/opencv-runtime.ts';
             export * from './src/app/vision/opencv-pipeline.ts';
             export * from './src/app/domain/chave-engine.ts';
@@ -171,8 +172,11 @@ export async function runCalibration({
   const rh = Math.max(24, Math.min(resized.height - ry, Math.round(selectedBlock.h)));
   const roiRgba = cropRgba(resized.rgba, resized.width, rx, ry, rw, rh);
 
-  const runPass = async (prepFn) => {
-    const preprocessed = prepFn(cv, roiRgba, rw, rh);
+  const enhanced = shared.enhanceNotebookPhotoWithOpenCv(cv, roiRgba, rw, rh);
+  const workingRgba = enhanced.rgba;
+
+  const runPass = async (prepFn, sourceRgba) => {
+    const preprocessed = prepFn(cv, sourceRgba, rw, rh);
     const geometry = shared.calibrateChaveWithOpenCv(cv, preprocessed.cleaned, rw, rh);
     const extracted = shared.extractSectorDigits(geometry.cleaned, rw, rh, geometry.sectors);
     const flatCrops = [];
@@ -201,10 +205,17 @@ export async function runCalibration({
     return { preprocessed, geometry, ocr: passOcr };
   };
 
-  let chosen = await runPass(shared.preprocessAndBinarizeWithOpenCv);
+  let chosen = await runPass(shared.preprocessAndBinarizeWithOpenCv, workingRgba);
   if (shared.shouldRetryAdaptivePass(chosen.geometry.sectors, chosen.ocr)) {
-    const adaptive = await runPass(shared.preprocessAdaptiveWithOpenCv);
-    chosen = shared.pickBetterVisionPass(chosen, adaptive);
+    const adaptiveEnhanced = await runPass(shared.preprocessAdaptiveWithOpenCv, workingRgba);
+    chosen = shared.pickBetterVisionPass(chosen, adaptiveEnhanced);
+    if (
+      enhanced.report.applied &&
+      shared.shouldRetryAdaptivePass(chosen.geometry.sectors, chosen.ocr)
+    ) {
+      const adaptiveRaw = await runPass(shared.preprocessAdaptiveWithOpenCv, roiRgba);
+      chosen = shared.pickBetterVisionPass(chosen, adaptiveRaw);
+    }
   }
 
   const prep = chosen.preprocessed;

@@ -1,6 +1,6 @@
-import type { OcrReading, SectorCalibration } from '../domain/models';
+import type { NotebookEnhancementReport, OcrReading, SectorCalibration } from '../domain/models';
 
-export type WorkerStage = 'CDR' | 'CV' | 'ROI' | 'VEC' | 'OCR' | 'EVAL';
+export type WorkerStage = 'CDR' | 'ENH' | 'CV' | 'ROI' | 'VEC' | 'OCR' | 'EVAL';
 
 export interface VisionWorkerRunRequest {
   type: 'run';
@@ -32,6 +32,7 @@ export interface VisionWorkerDonePayload {
   rdpVertices: number;
   pipelineVersion: string;
   opencvVersion: string;
+  enhancement?: NotebookEnhancementReport;
 }
 
 export type VisionWorkerResponse =
