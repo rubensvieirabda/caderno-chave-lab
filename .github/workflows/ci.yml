@@ -1,0 +1,52 @@
+name: CI Homologação
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-convention:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Validar título Conventional Commits 1.0.0
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          node -e '
+            const title = process.env.PR_TITLE || "";
+            const re = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .+/;
+            if (!re.test(title)) {
+              console.error("Título de PR fora de Conventional Commits 1.0.0:", title);
+              process.exit(1);
+            }
+            console.log("PR title OK:", title);
+          '
+
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:pages
+      - run: npm run build:apache
+      - run: npm run verify
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pr-dist-manifests
+          path: |
+            dist/github-pages/SHA256SUMS
+            dist/github-pages/release-manifest.json
+            dist/apache/SHA256SUMS
+            dist/apache/release-manifest.json
+          if-no-files-found: error

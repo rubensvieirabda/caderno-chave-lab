@@ -123,13 +123,15 @@ Este manual permite reproduzir o ambiente de desenvolvimento, validar o pipeline
 
 - Modelo versionado em `deploy/apache/.htaccess` (criado na Etapa 1), incluído apenas no pacote Apache.
 - Módulos necessários no VirtualHost HTTPS: `mod_dir`, `mod_mime`, `mod_headers` e `AllowOverrideList` autorizando as diretivas usadas.
-- Validação obrigatória antes de liberar:
-  1. `apachectl -t` sem erros de sintaxe.
-  2. Requisição HTTP ao HTML principal retorna `Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` e `Permissions-Policy: camera=(self)`.
-  3. Assets com hash de conteúdo retornam `Cache-Control: public, max-age=31536000, immutable`.
-  4. Arquivos `.wasm` e `.mjs` servidos com `application/wasm` e `text/javascript`.
-  5. Asset inexistente retorna HTTP `404` real.
-  6. Worker, ONNX, WASM e câmera (`getUserMedia` em HTTPS) funcionam no navegador.
+- **Validação obrigatória antes de liberar:**
+  1. Copie `dist/apache/` para o DocumentRoot ou subdiretório `/caderno-chave-lab/` do VirtualHost HTTPS.
+  2. Rode `apachectl -t` sem erros de sintaxe.
+  3. Valide os cabeçalhos e tipos MIME com `curl -sI`:
+     - HTML principal retorna `Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` e `Permissions-Policy: camera=(self)`.
+     - Assets com hash retornam `Cache-Control: public, max-age=31536000, immutable`.
+     - Arquivos `.wasm` e `.mjs` servidos com `application/wasm` e `text/javascript`.
+     - Asset inexistente retorna HTTP `404` real.
+  4. Confirme no navegador em HTTPS que o Web Worker, OpenCV.js/WASM, ONNX Runtime Web e câmera (`getUserMedia` com `facingMode: environment`) funcionam e param ao sair do exercício.
 
 ### Rollback
 
@@ -146,13 +148,11 @@ Este manual permite reproduzir o ambiente de desenvolvimento, validar o pipeline
 
 ---
 
-## 8. Exercícios de manutenção para verificação humana
+## 8. Exercícios de manutenção e homologação (Etapa 5)
 
-*(Devem ser executados por outra pessoa em máquina limpa antes do corte final na Etapa 5.)*
+*(Roteiro reproduzível para validação independente em máquina limpa antes do corte na `main`.)*
 
-1. **Alterar um exercício e validar gabarito:** modificar ou inspecionar uma questão em `content/catalog.json`, regerar o banco e executar a suíte do motor determinístico.
-   - *Registro de execução:* pendente (Etapa 5).
-2. **Reproduzir a folha 3:** executar o pipeline compartilhado e o fluxo no navegador para `calculo-correto-1.jpeg` e `calculo-correto-2.png`, confirmando `96 ÷ 3 = 32` e cascata `9 / 06 / 6 / 0`.
-   - *Registro de execução:* pendente (Etapa 5).
-3. **Gerar pacote publicável em máquina limpa:** executar `npm ci`, testes, build e verificação de lista permitida e digests para `dist/github-pages/` e pacote Apache.
-   - *Registro de execução:* pendente (Etapa 5).
+1. **Alterar/inspecionar exercício no catálogo:** editar ou validar uma questão em `content/catalog.json`, executar `npm run seed` e rodar `npm test` (garantindo paridade entre `catalog.json`, `public/data/caderno_chave.db` e o motor BigInt).
+2. **Reproduzir a folha 3 em Node e no navegador:** com fotos em `prints-calibragem/`, executar `npm run calibrate -- prints-calibragem/folha3-erro-repetido/calculo-correto-1.jpeg`, `npm run calibrate -- prints-calibragem/folha3-erro-repetido/calculo-correto-2.png` e `npm run e2e`, confirmando `96 ÷ 3 = 32`, cascata `9 / 06 / 6 / 0` e status `CHAVE_COMPLETA` no fluxo completo E2E.
+3. **Gerar e conferir pacotes publicáveis em máquina limpa:** executar `npm ci && npm run typecheck && npm test && npm run build:all && npm run verify` e conferir `dist/github-pages/SHA256SUMS` e `dist/apache/SHA256SUMS` (sem `.htaccess` no Pages e com `.htaccess` no Apache).
+   - *Observação Windows:* executar `npm run e2e` fora de sandboxes que bloqueiem conexões loopback para a porta temporária do Playwright (`127.0.0.1`).

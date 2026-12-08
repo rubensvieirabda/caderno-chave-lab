@@ -1,27 +1,55 @@
 name: Deploy GitHub Pages
+
 on:
-  push: { branches: [main] }
-  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
-permissions: { contents: read, pages: write, id-token: write }
-concurrency: { group: 'pages-${{ github.ref }}', cancel-in-progress: true }
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-${{ github.ref }}"
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version-file: .nvmrc, cache: npm }
+        with:
+          node-version-file: .nvmrc
+          cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
-      - run: npm run verify   # builda 2x e falha se o dist/ divergir
+      - run: npm run build:pages
+      - run: npm run build:apache
+      - run: npm run verify
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-manifests-and-apache
+          path: |
+            dist/github-pages/SHA256SUMS
+            dist/github-pages/release-manifest.json
+            dist/apache/
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
-        with: { path: dist }
+        with:
+          path: dist/github-pages
+
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
-    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    environment:
+      name: github-pages
+      url: "${{ steps.d.outputs.page_url }}"
     steps:
       - id: d
         uses: actions/deploy-pages@v4
