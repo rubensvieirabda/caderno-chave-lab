@@ -242,7 +242,7 @@ import { getStatusMeta } from '../../ui/status-meta';
             </button>
             @if (artifact()) {
               <button type="button" hlmBtn variant="outline" size="sm" (click)="inspectCalibration.emit()">
-                Ver vetor e recortes (Calibração)
+                Inspecionar na Lente (Foto + OCR)
               </button>
             }
             @if (diag.status === 'FALHA_TECNICA') {

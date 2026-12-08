@@ -1,5 +1,6 @@
 import {
   Component,
+  ElementRef,
   OnDestroy,
   OnInit,
   computed,
@@ -268,10 +269,23 @@ function cropRgbaRect(
             <div hlmCard padding="sm" class="space-y-4" data-testid="processing-panel">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span hlmBadge variant="accent">
-                  WEB WORKER · FASE {{ workerState().stage }}
+                  LENTE LOCAL · FASE {{ workerState().stage }}
                 </span>
                 <span class="text-xs font-bold">{{ workerState().percent }}%</span>
               </div>
+
+              @if (workingRgba()) {
+                <div class="relative rounded-lg overflow-hidden border border-[var(--border-tech)] bg-slate-950 flex justify-center">
+                  <canvas #scanPreviewCanvas class="max-w-full max-h-64 h-auto block opacity-85"></canvas>
+                  @if (workerState().running) {
+                    <div
+                      aria-hidden="true"
+                      class="pointer-events-none absolute inset-x-0 h-1 bg-gradient-to-r from-transparent via-sky-400 to-transparent shadow-[0_0_14px_rgba(56,189,248,0.95)] animate-pulse"
+                      [style.top.%]="Math.max(8, Math.min(92, workerState().percent))"
+                    ></div>
+                  }
+                </div>
+              }
 
               <div
                 role="progressbar"
@@ -287,7 +301,7 @@ function cropRgbaRect(
                 ></div>
               </div>
 
-              <div class="max-h-48 overflow-y-auto rounded bg-[var(--muted)] p-3 text-[11px] font-mono space-y-1 border border-[var(--border-tech)]">
+              <div class="max-h-40 overflow-y-auto rounded bg-[var(--muted)] p-3 text-[11px] font-mono space-y-1 border border-[var(--border-tech)]">
                 @for (line of workerState().logs; track $index) {
                   <div>{{ line }}</div>
                 }
@@ -332,7 +346,7 @@ function cropRgbaRect(
 
           @if (stage() === 'calibracao') {
             <div class="space-y-4">
-              <ccl-calibration-viewer [artifact]="artifact()" />
+              <ccl-calibration-viewer [artifact]="artifact()" [roiRgba]="auditedRoiRgba()" />
               <div class="flex flex-wrap justify-between gap-2">
                 <button type="button" hlmBtn variant="outline" size="sm" (click)="stage.set('captura')">
                   Ajustar recorte ou enviar outra foto
@@ -427,6 +441,10 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
     return list[idx + 1].id;
   });
 
+  protected readonly Math = Math;
+
+  readonly scanPreviewCanvas = viewChild<ElementRef<HTMLCanvasElement>>('scanPreviewCanvas');
+
   readonly workerState = this.visionWorker.state;
   readonly stage = signal<ExerciseStage>('captura');
   readonly captureError = signal<string | null>(null);
@@ -436,6 +454,14 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
   readonly workingHeight = signal(0);
   readonly detectedBlocks = signal<InkBlock[]>([]);
   readonly roi = signal<RoiRect>({ x: 0, y: 0, w: 0, h: 0, label: 'Folha inteira' });
+  readonly auditedRoiRect = signal<RoiRect | null>(null);
+  readonly auditedRoiRgba = computed<Uint8ClampedArray | null>(() => {
+    const rgba = this.workingRgba();
+    const sw = this.workingWidth();
+    const rect = this.auditedRoiRect();
+    if (!rgba || !sw || !rect || rect.w < 24 || rect.h < 24) return null;
+    return cropRgbaRect(rgba, sw, rect);
+  });
 
   readonly artifact = signal<VectorArtifact | null>(null);
   readonly extractedAttempt = signal<ExtractedChaveAttempt | null>(null);
@@ -455,6 +481,25 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
         this.resetForExerciseChange();
       }
       this.lastRouteId = currentId;
+    });
+
+    effect(() => {
+      if (this.stage() !== 'processamento') return;
+      const canvasRef = this.scanPreviewCanvas();
+      const rgba = this.workingRgba();
+      const sw = this.workingWidth();
+      const sh = this.workingHeight();
+      const rect = this.auditedRoiRect() ?? this.roi();
+      if (!canvasRef || !rgba || !sw || !sh || rect.w < 24 || rect.h < 24) return;
+      const cropped = cropRgbaRect(rgba, sw, rect);
+      const canvas = canvasRef.nativeElement;
+      canvas.width = rect.w;
+      canvas.height = rect.h;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(cropped), rect.w, rect.h), 0, 0);
+      }
+      cropped.fill(0);
     });
   }
 
@@ -610,6 +655,7 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
     const activeQuestionId = q.id;
     this.captureError.set(null);
     this.artifact.set(null);
+    this.auditedRoiRect.set({ ...activeRoi });
     this.extractedAttempt.set(null);
     this.provisionalExtracted.set(null);
     this.provisionalDiagnostic.set(null);
@@ -720,6 +766,7 @@ export class ExercisePageComponent implements OnInit, OnDestroy {
     this.workingWidth.set(0);
     this.workingHeight.set(0);
     this.detectedBlocks.set([]);
+    this.auditedRoiRect.set(null);
     this.roi.set({ x: 0, y: 0, w: 0, h: 0, label: 'Folha inteira' });
   }
 
