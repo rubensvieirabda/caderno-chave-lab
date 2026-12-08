@@ -184,7 +184,7 @@ export class CatalogService {
       const scriptUrl = new URL('wasm/sql-wasm.js', baseUri).toString();
 
       const [response, initFn] = await Promise.all([
-        fetch(dbUrl),
+        fetch(dbUrl, { cache: 'no-store' }),
         loadBrowserSqlJs(this.doc, scriptUrl)
       ]);
       if (!response.ok) {

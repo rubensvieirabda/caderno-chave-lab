@@ -5,8 +5,106 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Caderno Chave Lab</title>
   <base href="/" />
+  <style>
+    #ccl-splash {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      #ccl-splash {
+        background: #0b1120;
+        color: #f1f5f9;
+      }
+      #ccl-splash-card {
+        background: #111827 !important;
+        border-color: #334155 !important;
+      }
+      #ccl-splash-sub, #ccl-splash-status {
+        color: #94a3b8 !important;
+      }
+      #ccl-splash-track {
+        background: #1e293b !important;
+      }
+    }
+    #ccl-splash-card {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 14px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      padding: 28px 24px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+      text-align: center;
+    }
+    #ccl-splash-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+      background: #2563eb;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+    }
+    #ccl-splash-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    #ccl-splash-sub {
+      margin: 6px 0 18px;
+      font-size: 13px;
+      color: #475569;
+    }
+    #ccl-splash-track {
+      height: 6px;
+      width: 100%;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    #ccl-splash-bar {
+      height: 100%;
+      width: 45%;
+      border-radius: 999px;
+      background: #2563eb;
+      animation: ccl-splash-indeterminate 1.1s ease-in-out infinite;
+    }
+    #ccl-splash-status {
+      margin: 0;
+      font-size: 12px;
+      color: #475569;
+    }
+    @keyframes ccl-splash-indeterminate {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(260%); }
+    }
+  </style>
 </head>
 <body class="min-h-screen antialiased">
-  <ccl-root></ccl-root>
+  <ccl-root>
+    <div id="ccl-splash" role="status" aria-live="polite" data-testid="ccl-splash">
+      <div id="ccl-splash-card">
+        <div id="ccl-splash-badge" aria-hidden="true">CCL</div>
+        <h1 id="ccl-splash-title">Caderno Chave Lab</h1>
+        <p id="ccl-splash-sub">Local-First · OpenCV + OCR no navegador</p>
+        <div id="ccl-splash-track" aria-hidden="true">
+          <div id="ccl-splash-bar"></div>
+        </div>
+        <p id="ccl-splash-status">Limpando caches antigos e preparando versão atual...</p>
+      </div>
+    </div>
+  </ccl-root>
 </body>
 </html>
