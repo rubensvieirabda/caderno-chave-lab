@@ -201,13 +201,13 @@ export function preprocessAndBinarizeWithOpenCv(
     }
     const globalInkRatio = globalInk / Math.max(1, width * height);
 
-    // Se Otsu global foi enganado por sombra intensa (>18% da ROI) ou em entrada
+    // Se Otsu global foi enganado por sombra/gradiente (>8.5% da ROI) ou em entrada
     // de alto contraste com traço fino (normOtsuT > 65), usa a resposta normalizada local.
     const binary = new Uint8Array(width * height);
     let binaryInk = 0;
     let otsuT = globalOtsuT;
 
-    if (globalInkRatio > 0.18) {
+    if (globalInkRatio > 0.085) {
       const shadowT = Math.max(16, Math.round(normOtsuT * 0.85));
       otsuT = shadowT;
       for (let i = 0; i < binary.length; i++) {
@@ -1247,7 +1247,7 @@ export function renderDigit28(
     }
   }
 
-  const nbWeight = aspect < 0.4 ? 0.25 : 0.5;
+  const nbWeight = aspect < 0.4 ? 0.32 : 0.5;
   const reinforced = out.slice();
   for (let y = 1; y < 27; y++) {
     for (let x = 1; x < 27; x++) {

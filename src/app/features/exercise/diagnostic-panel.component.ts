@@ -4,7 +4,8 @@ import type { RecordAttemptOutcome } from '../../data/session-store.service';
 import type {
   DiagnosticResult,
   ExpectedChaveTree,
-  ExtractedChaveAttempt
+  ExtractedChaveAttempt,
+  VectorArtifact
 } from '../../domain/models';
 import { HlmBadgeDirective } from '../../ui/helm/hlm-badge.directive';
 import { HlmButtonDirective } from '../../ui/helm/hlm-button.directive';
@@ -114,14 +115,37 @@ import { getStatusMeta } from '../../ui/status-meta';
             </div>
           } @else {
             <div hlmCard padding="sm" class="space-y-2">
-              <h4 class="text-xs font-bold">Ação de recuperação recomendada</h4>
-              <p class="text-xs text-[var(--ink-muted)]">
-                @if (diag.status === 'ESTRUTURA_SEM_SUPORTE' && tree(); as t) {
+              <h4 class="text-xs font-bold">Leitura técnica capturada (OpenCV + OCR local)</h4>
+              @if (diag.status === 'ESTRUTURA_SEM_SUPORTE' && tree(); as t) {
+                <p class="text-xs text-[var(--ink-muted)]">
                   Confira manualmente sua folha com o gabarito algorítmico ao lado ({{ t.expectedQuotient }}, resto {{ t.expectedRemainder }}).
-                } @else {
+                </p>
+              } @else if (artifact(); as art) {
+                <div
+                  class="text-[11px] font-mono space-y-1 bg-[var(--muted)]/50 p-2.5 rounded border border-[var(--border-tech)]"
+                  data-testid="inconclusive-telemetry"
+                >
+                  <p>
+                    <strong>Recorte:</strong> {{ art.roiLabel }} ({{ art.width }}×{{ art.height }} px) · Otsu={{ art.otsuThreshold }}
+                  </p>
+                  <p>
+                    <strong>Geometria:</strong>
+                    {{ art.sectors.chaveGeometryDetected ? 'Chave em L (' + art.sectors.method + ', split=' + art.sectors.splitX + ',' + art.sectors.splitY + ')' : 'Incerta (' + art.sectors.method + ')' }}
+                  </p>
+                  <p>
+                    <strong>Dividendo:</strong> "{{ art.ocr.sectors.dividend.text || '—' }}" ({{ Math.round(art.ocr.sectors.dividend.confidence * 100) }}%, {{ art.ocr.sectors.dividend.candidateCount }} cand.) ·
+                    <strong>Divisor:</strong> "{{ art.ocr.sectors.divisor.text || '—' }}" ({{ Math.round(art.ocr.sectors.divisor.confidence * 100) }}%, {{ art.ocr.sectors.divisor.candidateCount }} cand.)
+                  </p>
+                  <p>
+                    <strong>Quociente:</strong> "{{ art.ocr.sectors.quotient.text || '—' }}" ({{ Math.round(art.ocr.sectors.quotient.confidence * 100) }}%, {{ art.ocr.sectors.quotient.candidateCount }} cand.) ·
+                    <strong>Cascata:</strong> [{{ cascadeSummary(art) }}]
+                  </p>
+                </div>
+              } @else {
+                <p class="text-xs text-[var(--ink-muted)]">
                   Volte para a captura para ajustar o recorte ROI, melhorar a iluminação da foto ou tentar novamente o processamento.
-                }
-              </p>
+                </p>
+              }
             </div>
           }
         </div>
@@ -176,6 +200,11 @@ import { getStatusMeta } from '../../ui/status-meta';
             <button type="button" hlmBtn variant="outline" size="sm" (click)="retryCapture.emit()">
               Reenviar ou ajustar recorte
             </button>
+            @if (artifact()) {
+              <button type="button" hlmBtn variant="outline" size="sm" (click)="inspectCalibration.emit()">
+                Ver vetor e recortes (Calibração)
+              </button>
+            }
             @if (diag.status === 'FALHA_TECNICA') {
               <button type="button" hlmBtn variant="default" size="sm" (click)="retryWorker.emit()">
                 Tentar novamente
@@ -204,11 +233,20 @@ export class DiagnosticPanelComponent {
   readonly diagnostic = input<DiagnosticResult | null>(null);
   readonly tree = input<ExpectedChaveTree | null>(null);
   readonly extracted = input<ExtractedChaveAttempt | null>(null);
+  readonly artifact = input<VectorArtifact | null>(null);
   readonly saveOutcome = input<RecordAttemptOutcome | null>(null);
   readonly nextQuestionId = input<string | null>(null);
 
   readonly retryCapture = output<void>();
   readonly retryWorker = output<void>();
+  readonly inspectCalibration = output<void>();
+
+  cascadeSummary(art: VectorArtifact): string {
+    if (!art.ocr.cascadeRows.length) return 'vazia';
+    return art.ocr.cascadeRows
+      .map((r) => `${r.text} (${Math.round(r.confidence * 100)}%)`)
+      .join(' · ');
+  }
 
   statusMeta(status: DiagnosticResult['status']) {
     return getStatusMeta(status);

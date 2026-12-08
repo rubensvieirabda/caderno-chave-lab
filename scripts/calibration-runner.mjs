@@ -28,7 +28,7 @@ export async function loadSharedPipeline() {
       const esbuild = require('esbuild');
       const outDir = path.join(ROOT, 'out-tsc');
       fs.mkdirSync(outDir, { recursive: true });
-      const outFile = path.join(outDir, 'shared-pipeline.mjs');
+      const outFile = path.join(outDir, `shared-pipeline-${process.pid}.mjs`);
 
       esbuild.buildSync({
         stdin: {

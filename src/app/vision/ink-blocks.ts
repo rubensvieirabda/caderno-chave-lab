@@ -155,7 +155,6 @@ export function detectInkBlocks(
     a: { x: number; y: number; w: number; h: number },
     b: { x: number; y: number; w: number; h: number }
   ) => {
-    if (touchesEdge(a) !== touchesEdge(b)) return false;
     const ax1 = a.x + a.w;
     const ay1 = a.y + a.h;
     const bx1 = b.x + b.w;
@@ -174,7 +173,9 @@ export function detectInkBlocks(
       const rightBox = a.x <= b.x ? b : a;
       const alignedTopRatio = iy / Math.max(1, Math.min(leftBox.h, rightBox.h));
       const isLeftFullMarginBar = leftBox.w <= 36 && leftBox.h >= h * 0.75;
+      const edgeCompatible = touchesEdge(a) === touchesEdge(b) || (leftBox.w >= w * 0.18 && !touchesEdge(rightBox));
       if (
+        edgeCompatible &&
         !isLeftFullMarginBar &&
         ix <= Math.min(leftBox.w, rightBox.w) * 0.25 &&
         hGap <= Math.round(w * 0.08) &&
@@ -186,6 +187,8 @@ export function detectInkBlocks(
         return true;
       }
     }
+
+    if (touchesEdge(a) !== touchesEdge(b)) return false;
 
     // Resto inferior alinhado verticalmente sob a mesma coluna da conta
     if (ix > 0 && iy <= 0) {

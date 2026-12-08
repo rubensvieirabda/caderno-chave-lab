@@ -351,10 +351,12 @@ function cropRgbaRect(
               [diagnostic]="diagnostic()"
               [tree]="expectedTree()"
               [extracted]="extractedAttempt()"
+              [artifact]="artifact()"
               [saveOutcome]="saveOutcome()"
               [nextQuestionId]="nextQuestionId()"
               (retryCapture)="stage.set('captura')"
               (retryWorker)="runAudit()"
+              (inspectCalibration)="stage.set('calibracao')"
             />
           }
         }
