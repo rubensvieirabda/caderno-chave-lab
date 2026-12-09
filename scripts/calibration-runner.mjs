@@ -55,7 +55,13 @@ export async function loadSharedPipeline() {
         outfile: outFile
       });
 
-      return import(`${pathToFileURL(outFile).href}?t=${Date.now()}`);
+      const mod = await import(`${pathToFileURL(outFile).href}?t=${Date.now()}`);
+      try {
+        fs.unlinkSync(outFile);
+      } catch {
+        // ignore cleanup errors on Windows
+      }
+      return mod;
     })();
   }
   return sharedModulesPromise;

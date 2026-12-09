@@ -26,6 +26,7 @@
     "test": "npm run test:app && npm run test:legacy",
     "calibrate": "node scripts/calibration-runner.mjs",
     "verify": "npm run verify:model && node scripts/package-targets.mjs --verify-only",
+    "verify:repro": "node scripts/verify-repro.mjs",
     "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
     "e2e": "playwright test"
   },

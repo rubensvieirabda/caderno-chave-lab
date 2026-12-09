@@ -17,18 +17,12 @@ e os numeros da chave na foto do caderno. Nenhuma imagem sai do navegador.
 
 ## Integração no app
 
-O worker recorta os setores da chave, segmenta os dígitos por componentes de
-tinta, normaliza cada um para 28×28 e classifica o lote com ONNX Runtime Web
-(WASM, single-thread). A imagem nunca sai do navegador.
+O Web Worker (`src/app/vision/vision.worker.ts`) pré-trata fotos de caderno (`notebook-enhancer.ts`), calibra a chave em `L` com OpenCV.js `4.12.0-release.1`, recorta os quatro setores (dividendo, divisor, quociente e todas as linhas da cascata), segmenta os dígitos por componentes de tinta, normaliza cada um para 28×28 e classifica o lote com ONNX Runtime Web (WASM, single-thread). A imagem nunca sai do navegador e os buffers são zerados ao concluir (*zero-retention*).
 
-- O quociente é preenchido automaticamente apenas se **todos** os dígitos
-  tiverem confiança `>= 0.78`.
-- Abaixo do limiar, o campo fica vazio, a UI mostra aviso e a digitação manual
-  segue disponível.
-- O setor da cascata não é classificado automaticamente (várias linhas de
-  subtração); permanece manual.
-- Runtime e modelo são servidos pelo próprio site (`public/vendor/` e
-  `public/models/`), sem CDN.
+- Todos os setores principais (dividendo, divisor, quociente) e todas as linhas da cascata precisam atingir confiança `>= 0.78` para gerar uma auditoria oficial (`AUDITABLE`) gravada no histórico.
+- Quando qualquer setor ou linha da cascata fica abaixo de `0.78`, o `TesseractOcrService` (Tesseract.js 7 WASM offline + `eng.traineddata.gz` locais em `public/vendor/tesseract/`) refina os campos incertos consumindo a máscara limpa `geom.cleaned` (com consenso e proteção contra truncamento de dígitos).
+- Se ainda restarem campos incertos após o conjunto OCR, a auditoria permanece em **`LEITURA_INCONCLUSIVA`** (fora do histórico oficial), exibindo diagnóstico provisório transparente, plano prático de escrita e revisão assistida opt-in pelo usuário.
+- Runtime, modelo ONNX, OpenCV.js e dados do Tesseract são servidos localmente pelo próprio site (`public/vendor/` e `public/models/`), sem CDN.
 
 ## Dados
 
