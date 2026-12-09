@@ -21,6 +21,7 @@ const MIME_TYPES: Record<string, string> = {
   '.woff': 'font/woff',
   '.wasm': 'application/wasm',
   '.onnx': 'application/octet-stream',
+  '.gz': 'application/gzip',
   '.db': 'application/octet-stream',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',

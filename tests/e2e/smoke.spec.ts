@@ -16,6 +16,7 @@ const MIME_TYPES = {
   '.woff': 'font/woff',
   '.wasm': 'application/wasm',
   '.onnx': 'application/octet-stream',
+  '.gz': 'application/gzip',
   '.db': 'application/octet-stream',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -104,6 +105,8 @@ test.describe('Smoke test sob /caderno-chave-lab/ (Etapa 1)', () => {
       'wasm/sql-wasm.js',
       'vendor/ort.wasm.min.js',
       'vendor/opencv.js',
+      'vendor/tesseract/worker.min.js',
+      'vendor/tesseract/eng.traineddata.gz',
       'models/mnist-digits.onnx'
     ]) {
       const res = await page.request.get(`${baseUrl}${asset}`);
