@@ -22,6 +22,7 @@
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
     "test:legacy": "node --test \"tests/**/*.test.mjs\"",
     "test:app": "ng test --watch=false",
+    "pretest": "npm run prepare:assets",
     "test": "npm run test:app && npm run test:legacy",
     "calibrate": "node scripts/calibration-runner.mjs",
     "verify": "npm run verify:model && node scripts/package-targets.mjs --verify-only",
